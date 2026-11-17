@@ -229,10 +229,30 @@ print(response.text); // lyrics or caption
 final music = response.media;
 ```
 
+### Plugin options
+
+```dart
+vertexAI(
+  apiVersion: 'v1',
+  experimentalDebugTraces: true,
+);
+```
+
+- **`apiVersion`:** the API version in request paths, `v1` or `v1beta1`
+  (the default), for model calls, the Interactions API and model listing.
+  A request's own `apiVersion` wins.
+- **`experimentalDebugTraces`:** each model API call (generateContent,
+  Interactions, embeddings) gets an `httpRequest` trace span with the
+  endpoint, the request body, the headers (the access token hidden) and
+  the response; streamed calls show `[Streaming Response]` instead.
+  Experimental: the option and the span's shape may change.
+
 ### Request options
 
 These options work on every Gemini model, on both APIs:
 
+- **`apiVersion`:** `v1` or `v1beta1` for this request:
+  `GeminiOptions(apiVersion: 'v1')` (also in `LyriaOptions`).
 - **`labels`:** key-value labels for cost tracking:
   `GeminiOptions(labels: {'team': 'genkit'})`.
 - **`payGo`:** `priority` or `flex` (spill over to
@@ -245,6 +265,9 @@ These options work on every Gemini model, on both APIs:
   `GeminiOptions(vertexRetrieval: GeminiVertexRetrieval(datastore:
   GeminiVertexDatastore(dataStoreId: 'my-store')))`. The project and
   location default to the plugin's.
+
+`baseUrl` (a Gemini API option) is ignored with a warning: the host comes
+from the location.
 
 ## Interactions API and `response.raw`
 

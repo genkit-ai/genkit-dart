@@ -86,6 +86,7 @@ Embedder createVertexEmbedder({
       }
 
       final service = await getApiClient();
+      final disposeAbort = service.abortOn(ctx.cancel);
       try {
         final options = req.options != null
             ? google.GoogleGenAiEmbedderOptions.fromJson(req.options!)
@@ -128,8 +129,12 @@ Embedder createVertexEmbedder({
         };
         return EmbedResponse(embeddings: await embeddings);
       } catch (e, stack) {
+        // A cancellation carries the caller's token and reason; the aborted
+        // request's error has neither.
+        ctx.cancel?.throwIfCancelled();
         throw handleException(e, stack);
       } finally {
+        disposeAbort();
         service.client.close();
       }
     },
