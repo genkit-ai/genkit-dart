@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
@@ -344,6 +347,80 @@ void main() {
         () => workspace({'genkit': '1.0.0-rc.1'}),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('apply', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('version_test'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Writes a package to disk under [root], with an `api.txt` if [apiTxt].
+    Package diskPkg(
+      String name,
+      String version, {
+      List<String> deps = const [],
+      bool apiTxt = false,
+    }) {
+      final dir = Directory(p.join(root.path, name))..createSync();
+      final pubspec = 'name: $name\nversion: $version\n';
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
+      if (apiTxt) File(p.join(dir.path, 'api.txt')).writeAsStringSync('');
+      return Package(
+        name: name,
+        path: dir.path,
+        version: Version.parse(version),
+        publishToNone: false,
+        dependencies: {for (final d in deps) d: 'any'},
+        devDependencies: const {},
+        pubspecContent: pubspec,
+      );
+    }
+
+    /// Applies [bumps] and returns the packages whose api.txt was regenerated.
+    Future<List<String>> apply(
+      List<Package> pkgs,
+      Map<String, String> bumps,
+    ) async {
+      final packages = {for (final p in pkgs) p.name: p};
+      final written = <String>[];
+      await VersionApplier(
+        Workspace(packages),
+        FakeGit(packages),
+        apiSummaryWriter: (path) async => written.add(p.basename(path)),
+      ).apply(versions(bumps));
+      return written;
+    }
+
+    test('regenerate api.txt of a bumped package', () async {
+      final written = await apply(
+        [
+          diskPkg('genkit', '1.0.3', apiTxt: true),
+          diskPkg('schemantic', '1.0.0'),
+        ],
+        {'genkit': '1.0.4'},
+      );
+      expect(written, ['genkit']);
+    });
+
+    test('regenerate api.txt when only a dependency is bumped', () async {
+      final written = await apply(
+        [
+          diskPkg('genkit', '1.0.3', deps: ['schemantic'], apiTxt: true),
+          diskPkg('schemantic', '1.0.0'),
+        ],
+        {'schemantic': '1.0.1'},
+      );
+      expect(written, ['genkit']);
+    });
+
+    test('leave a package without api.txt alone', () async {
+      final written = await apply(
+        [diskPkg('genkit_mcp', '1.0.3')],
+        {'genkit_mcp': '1.0.4'},
+      );
+      expect(written, isEmpty);
     });
   });
 }

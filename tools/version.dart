@@ -562,13 +562,45 @@ class VersionPlanner {
   }
 }
 
+/// Regenerates the `api.txt` golden of the package at [packagePath].
+typedef ApiSummaryWriter = Future<void> Function(String packagePath);
+
+/// Runs `dart run api_summary --write` in [packagePath].
+Future<void> writeApiSummary(String packagePath) async {
+  final result = await Process.run('dart', [
+    'run',
+    'api_summary',
+    '--write',
+  ], workingDirectory: packagePath);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'dart',
+      ['run', 'api_summary', '--write'],
+      'Failed to regenerate api.txt in $packagePath:\n'
+          '${result.stdout}${result.stderr}',
+      result.exitCode,
+    );
+  }
+}
+
 class VersionApplier {
   final Workspace workspace;
   final GitService git;
   final bool graduate;
+  final ApiSummaryWriter apiSummaryWriter;
 
-  VersionApplier(this.workspace, this.git, {this.graduate = false});
+  VersionApplier(
+    this.workspace,
+    this.git, {
+    this.graduate = false,
+    this.apiSummaryWriter = writeApiSummary,
+  });
 
+  /// Applies [bumps] and returns the names of the packages it modified.
+  ///
+  /// A modified package with an `api.txt` gets it regenerated once every
+  /// pubspec is written, since it records the package's version constant and
+  /// dependency constraints.
   Future<Set<String>> apply(Map<String, Version> bumps) async {
     final modifiedPackages = <String>{};
 
@@ -704,6 +736,14 @@ class VersionApplier {
         } else {
           await changelogFile.writeAsString(changelogEntry);
         }
+      }
+    }
+
+    for (final name in modifiedPackages) {
+      final pkg = workspace.packages[name]!;
+      if (await File(p.join(pkg.path, 'api.txt')).exists()) {
+        print('Regenerating ${p.normalize(p.join(pkg.path, 'api.txt'))}...');
+        await apiSummaryWriter(pkg.path);
       }
     }
 
@@ -1020,6 +1060,10 @@ void main(List<String> args) async {
   for (final pkgName in modifiedPackages) {
     final pkg = workspace.packages[pkgName]!;
     await Process.run('git', ['add', p.join(pkg.path, 'pubspec.yaml')]);
+    final apiTxt = File(p.join(pkg.path, 'api.txt'));
+    if (await apiTxt.exists()) {
+      await Process.run('git', ['add', apiTxt.path]);
+    }
     if (bumps.containsKey(pkgName)) {
       await Process.run('git', ['add', p.join(pkg.path, 'CHANGELOG.md')]);
       // The genkit package keeps a Dart version constant in sync; stage it too.
