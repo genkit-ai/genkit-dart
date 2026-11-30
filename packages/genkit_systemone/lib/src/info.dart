@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import 'package:genkit/plugin.dart';
+import 'package:meta/meta.dart';
 
 /// What a decision model's response carries beside the answers in the
 /// message: the model version that answered, which is what confidence
@@ -23,6 +24,7 @@ import 'package:genkit/plugin.dart';
 /// It is the response's `raw`; [SystemOneInfo.of] reads it.
 ///
 /// Preview: this API may change in any minor release.
+@experimental
 final class SystemOneInfo {
   SystemOneInfo({
     this.model = '',
