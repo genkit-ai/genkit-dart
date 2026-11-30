@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:genkit/genkit.dart' hide Score;
+import 'package:genkit/genkit.dart';
 import 'package:genkit_systemone/src/protocol/json.dart';
 import 'package:genkit_systemone/src/protocol/state.dart';
 import 'package:test/test.dart';

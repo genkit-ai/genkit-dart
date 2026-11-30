@@ -14,7 +14,7 @@
 
 import 'dart:convert';
 
-import 'package:genkit/genkit.dart' hide Score;
+import 'package:genkit/genkit.dart';
 import 'package:genkit_systemone/genkit_systemone.dart';
 import 'package:genkit_systemone/src/protocol/questions.dart';
 import 'package:schemantic/schemantic.dart';

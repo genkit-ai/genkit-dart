@@ -15,7 +15,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:genkit/genkit.dart' hide Score;
+import 'package:genkit/genkit.dart';
 import 'package:genkit_systemone/src/protocol/client.dart';
 import 'package:genkit_systemone/src/protocol/json.dart';
 import 'package:genkit_systemone/src/protocol/questions.dart';

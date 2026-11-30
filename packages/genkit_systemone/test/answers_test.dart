@@ -19,7 +19,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:genkit/genkit.dart' hide Score;
+import 'package:genkit/genkit.dart';
 import 'package:genkit_systemone/genkit_systemone.dart';
 import 'package:http/http.dart' as http;
 import 'package:schemantic/schemantic.dart';

@@ -16,7 +16,7 @@
 /// naming the header and never its value.
 library;
 
-import 'package:genkit/genkit.dart' hide Score;
+import 'package:genkit/genkit.dart';
 import 'package:genkit_systemone/genkit_systemone.dart';
 import 'package:test/test.dart';
 
