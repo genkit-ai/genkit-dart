@@ -41,7 +41,8 @@ final class RawJson {
 /// Encodes [value] as JSON, with any [RawJson] in it written as its text.
 ///
 /// A value that contains itself throws a [JsonCyclicError], as [jsonEncode]
-/// does, rather than recursing until the stack runs out.
+/// does, rather than recursing until the stack runs out. A map key that is
+/// not a String throws a [JsonUnsupportedObjectError] for that key.
 String encodeJson(Object? value) {
   final out = StringBuffer();
   _write(out, value, Set.identity());
@@ -59,9 +60,13 @@ void _write(StringBuffer out, Object? value, Set<Object> open) {
       out.write('{');
       var first = true;
       for (final entry in value.entries) {
+        // jsonEncode refuses a key that is not a String; so does this,
+        // rather than writing its toString, which can repeat a key.
+        final key = entry.key;
+        if (key is! String) throw JsonUnsupportedObjectError(key);
         if (!first) out.write(',');
         first = false;
-        out.write(jsonEncode(entry.key.toString()));
+        out.write(jsonEncode(key));
         out.write(':');
         _write(out, entry.value, open);
       }

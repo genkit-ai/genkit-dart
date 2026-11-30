@@ -17,6 +17,7 @@ import 'dart:convert';
 
 import 'package:genkit/genkit.dart' hide Score;
 import 'package:genkit_systemone/src/protocol/client.dart';
+import 'package:genkit_systemone/src/protocol/json.dart';
 import 'package:genkit_systemone/src/protocol/questions.dart';
 import 'package:genkit_systemone/src/protocol/state.dart';
 import 'package:http/http.dart' as http;
@@ -380,6 +381,9 @@ void main() {
     for (final extra in <Map<String, Object?>>[
       {'trace': cyclic},
       {'trace': Object()},
+      {
+        'trace': <Object, Object?>{1: 'a', '1': 'b'},
+      },
     ]) {
       final (client, _) = clientFor((req) async => http.Response(_answer, 200));
       await expectLater(
@@ -391,6 +395,27 @@ void main() {
         ),
       );
     }
+  });
+
+  test('a map key that is not a String has no JSON form', () {
+    expect(
+      () => encodeJson({
+        'trace': <Object, Object?>{1: 'a', '1': 'b'},
+      }),
+      throwsA(
+        isA<JsonUnsupportedObjectError>().having(
+          (e) => e.unsupportedObject,
+          'unsupportedObject',
+          1,
+        ),
+      ),
+    );
+    expect(
+      encodeJson({
+        'trace': {'1': 'b'},
+      }),
+      '{"trace":{"1":"b"}}',
+    );
   });
 
   group('a route', () {
