@@ -52,7 +52,7 @@ const deepSeekTextSupports = <String, dynamic>{..._chatCore, 'media': false};
 /// the whole lineup for two years, were announced for discontinuation on
 /// 2026-07-24, and now select the non-thinking and thinking modes of
 /// `deepseek-flash`. Both still answer, so they are curated - as
-/// [OpenAIModelStage.legacy], and listed - rather than dropped.
+/// [OpenAIModelStage.deprecated], and listed - rather than dropped.
 ///
 /// No entry says whether a model thinks. On DeepSeek that is a request-time
 /// mode, not a property of the name: `deepseek-chat` is Flash with thinking
@@ -75,14 +75,13 @@ enum KnownDeepSeekModel {
 
   /// The former chat alias, now `deepseek-flash` with thinking off.
   ///
-  /// `legacy`: superseded by `deepseek-flash`, which DeepSeek routes it to.
   /// DeepSeek announced its discontinuation for 2026-07-24 but still serves
   /// the name, so it stays in the listing until the name stops answering.
   deepseekChat(
     'deepseek-chat',
     'DeepSeek Chat',
     deepSeekVisionSupports,
-    stage: OpenAIModelStage.legacy,
+    stage: OpenAIModelStage.deprecated,
   ),
 
   /// The former reasoning alias, now `deepseek-flash` with thinking on.
@@ -90,7 +89,7 @@ enum KnownDeepSeekModel {
     'deepseek-reasoner',
     'DeepSeek Reasoner',
     deepSeekVisionSupports,
-    stage: OpenAIModelStage.legacy,
+    stage: OpenAIModelStage.deprecated,
   );
 
   const KnownDeepSeekModel(

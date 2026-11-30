@@ -482,9 +482,9 @@ final response = await ai.generate(
 The key comes from `DEEPSEEK_API_KEY` when it is not passed explicitly.
 The plugin curates `deepseek-flash` (1M context, image input, thinking on by
 default) and `deepseek-v4-pro` (text only).
-`deepseek-chat` and `deepseek-reasoner` are curated as legacy — DeepSeek
+`deepseek-chat` and `deepseek-reasoner` are curated as `deprecated`. DeepSeek
 announced their discontinuation for 2026-07-24 but still serves both, routing
-them to the non-thinking and thinking modes of Flash — so they stay listed,
+them to the non-thinking and thinking modes of Flash, so they stay listed,
 with honest capabilities, until the names stop answering.
 
 No entry claims whether a model thinks. On DeepSeek that is a request-time

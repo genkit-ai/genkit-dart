@@ -81,15 +81,11 @@ void main() {
       }
     });
 
-    test('the announced names are legacy, and still listed', () {
-      // Discontinuation announced for 2026-07-24, but both still answer,
-      // routed to Flash. `legacy` is exactly that state - served, with a
-      // shutdown announced - so they stay in the listing until the names stop
-      // answering.
+    test('the announced names are deprecated, and still listed', () {
       for (final id in ['deepseek-chat', 'deepseek-reasoner']) {
         final model = knownDeepSeekModelFor(id);
         expect(model, isNotNull, reason: id);
-        expect(model!.stage, OpenAIModelStage.legacy, reason: id);
+        expect(model!.stage, OpenAIModelStage.deprecated, reason: id);
         expect(knownDeepSeekChatModels, contains(id), reason: id);
       }
     });
