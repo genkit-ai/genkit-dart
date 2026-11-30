@@ -184,7 +184,7 @@ final class SystemOne extends GenkitPlugin {
   /// takes the native response out of what it sends back. An error [unwrap]
   /// throws is reported under [provider], as UNKNOWN unless it is a
   /// [GenkitException].
-  SystemOne({
+  factory SystemOne({
     required String provider,
     String? baseUrl,
     String? path,
@@ -198,22 +198,22 @@ final class SystemOne extends GenkitPlugin {
     Map<String, String>? headers,
     SystemOneRoute? route,
     SystemOneUnwrap? unwrap,
-  }) : this._(
-         provider: provider,
-         baseUrl: baseUrl,
-         path: path,
-         modelsPath: modelsPath,
-         apiKey: apiKey,
-         models: models,
-         images: images,
-         audio: audio,
-         video: video,
-         httpClient: httpClient,
-         headers: headers,
-         route: route,
-         unwrap: unwrap,
-         preset: const _Preset(),
-       );
+  }) => SystemOne._(
+    provider: provider,
+    baseUrl: baseUrl,
+    path: path,
+    modelsPath: modelsPath,
+    apiKey: apiKey,
+    models: models,
+    images: images,
+    audio: audio,
+    video: video,
+    httpClient: httpClient,
+    headers: headers,
+    route: route,
+    unwrap: unwrap,
+    preset: const _Preset(),
+  );
 
   /// TypeSafe AI's own API, which serves jev, the first System One model.
   ///
