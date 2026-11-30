@@ -205,6 +205,8 @@ void main() {
   group('shut-down models', () {
     const shutDown = [
       'gpt-5-chat-latest',
+      'gpt-4o-search-preview',
+      'gpt-4o-mini-search-preview',
       'gpt-4.1-nano',
       'gpt-4.1-nano-2025-04-14',
       'gpt-4.5-preview',

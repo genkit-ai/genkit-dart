@@ -301,11 +301,9 @@ void main() {
     });
 
     test('the ChatGPT-tuned snapshots take no tools', () {
-      // The curated ones have shut down and left the catalog; the `chatgpt-`
+      // The curated one has shut down and left the catalog; the `chatgpt-`
       // prefix still withholds tools from any that follow.
-      for (final id in ['gpt-5-chat-latest', 'chatgpt-4o-latest']) {
-        expect(knownOpenAIModelFor(id), isNull, reason: id);
-      }
+      expect(knownOpenAIModelFor('chatgpt-4o-latest'), isNull);
       expect(modelInfoFor('chatgpt-5.6-latest').supports?['tools'], isFalse);
       expect(modelInfoFor('chatgpt-5.6-latest').supports?['media'], isTrue);
     });

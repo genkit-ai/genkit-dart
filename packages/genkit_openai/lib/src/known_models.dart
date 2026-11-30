@@ -505,7 +505,6 @@ const _responsesOnlyModels = {
   'gpt-6-rosalind',
   'gpt-oss-120b',
   'gpt-oss-20b',
-  'gpt-rosalind-research',
 };
 
 /// Whether Chat Completions serves [modelName], for filtering what OpenAI's
