@@ -200,15 +200,13 @@ void main() {
       }
     });
 
-    test('claude-sonnet-4-5 is the only deprecated model', () {
-      expect(
-        [
-          for (final model in KnownClaudeModel.values)
-            if (model.stage != ClaudeModelStage.stable) model.id,
-        ],
-        ['claude-sonnet-4-5'],
-      );
-      expect(KnownClaudeModel.sonnet45.info.stage, 'deprecated');
+    test('every curated model is currently stable', () {
+      // Retired models are removed, not staged; update this when Anthropic
+      // next announces a deprecation.
+      for (final model in KnownClaudeModel.values) {
+        expect(model.stage, ClaudeModelStage.stable, reason: model.id);
+        expect(model.info.stage, 'stable', reason: model.id);
+      }
     });
 
     test('only the Claude 4.5 models default to manual thinking', () {
@@ -237,7 +235,7 @@ void main() {
       // `output_config.format` is served on stable as well as beta.
       for (final version in [null, 'stable', 'beta']) {
         final plugin = AnthropicPluginImpl(apiKey: 'k', apiVersion: version);
-        for (final name in ['claude-sonnet-4-5', 'claude-future-model']) {
+        for (final name in ['claude-opus-4-5', 'claude-future-model']) {
           expect(
             plugin.modelInfoFor(name).supports!['constrained'],
             isTrue,
@@ -269,7 +267,6 @@ void main() {
           'claude-sonnet-5-5',
           'claude-sonnet-5',
           'claude-sonnet-4-6',
-          'claude-sonnet-4-5',
           'claude-haiku-5-5',
           'claude-haiku-4-5',
         ]),

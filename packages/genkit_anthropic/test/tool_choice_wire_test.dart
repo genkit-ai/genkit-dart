@@ -24,7 +24,7 @@ void main() {
       String? forceTool,
     }) async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         tools: ['lookup', 'required'],
         toolChoice: toolChoice,
         forceTool: forceTool,

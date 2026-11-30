@@ -101,7 +101,7 @@ void main() {
   group('a constrained request carrying tools', () {
     test('sends the schema natively and leaves the tools callable', () async {
       final body = await _wireBodyFor(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         tools: ['lookup'],
       );
 
@@ -118,7 +118,7 @@ void main() {
     });
 
     test('sends the schema with no tools at all', () async {
-      final body = await _wireBodyFor(model: 'claude-sonnet-4-5', tools: []);
+      final body = await _wireBodyFor(model: 'claude-opus-4-5', tools: []);
 
       expect((body['output_config'] as Map)['format'], isNotNull);
       expect(body, isNot(contains('tools')));
@@ -128,7 +128,7 @@ void main() {
     test('an unconstrained request sends no schema and keeps the forced '
         'tool', () async {
       final body = await _wireBodyFor(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         tools: ['lookup'],
         forceTool: 'lookup',
         constrained: false,
@@ -145,7 +145,7 @@ void main() {
       // any may only be specified while providing tools" - and an output
       // schema no longer contributes a tool for one to refer to.
       final body = await _wireBodyFor(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         tools: [],
         toolChoice: 'required',
       );

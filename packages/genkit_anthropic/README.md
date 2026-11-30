@@ -52,11 +52,11 @@ them even when model discovery is unavailable:
 | --- | --- |
 | Fable | `claude-fable-5-2`, `claude-fable-5-1`, `claude-fable-5` |
 | Opus | `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6`, `claude-opus-4-5` |
-| Sonnet | `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-sonnet-4-6`, `claude-sonnet-4-5` (deprecated) |
+| Sonnet | `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-sonnet-4-6` |
 | Haiku | `claude-haiku-5-5`, `claude-haiku-4-5` |
 
-Deprecated models are listed with `stage: 'deprecated'` until a later
-plugin release removes them from the catalog. Anthropic's
+Deprecated models are listed with `stage: 'deprecated'`, and retired models
+are removed from the catalog. Anthropic's
 [model deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)
 page has the retirement dates and recommended replacements. Dated snapshot
 ids (such as `claude-haiku-4-5-20251001`) resolve to their curated entry. Any

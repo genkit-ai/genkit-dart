@@ -80,13 +80,6 @@ enum KnownClaudeModel {
     'Claude Sonnet 4.6',
     ClaudeThinkingMode.adaptive,
   ),
-  // Deprecated 2026-09-30, retires 2026-11-30; replacement claude-sonnet-5-5.
-  sonnet45(
-    'claude-sonnet-4-5',
-    'Claude Sonnet 4.5',
-    ClaudeThinkingMode.enabled,
-    stage: ClaudeModelStage.deprecated,
-  ),
   haiku55('claude-haiku-5-5', 'Claude Haiku 5.5', ClaudeThinkingMode.adaptive),
   haiku45('claude-haiku-4-5', 'Claude Haiku 4.5', ClaudeThinkingMode.enabled);
 
@@ -94,6 +87,8 @@ enum KnownClaudeModel {
     this.id,
     this.label,
     this.defaultThinkingMode, {
+    // No curated model is deprecated right now; kept for the next one.
+    // ignore: unused_element_parameter
     this.stage = ClaudeModelStage.stable,
   });
 

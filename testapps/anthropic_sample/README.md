@@ -14,6 +14,6 @@ Flows in `lib/structured_output.dart`:
 | --- | --- |
 | `recipe` | Native structured output (`output_config.format`) |
 | `recipeStreamed` | Partial output streamed as the JSON arrives |
-| `recipeWithTools` | A structured reply combined with your own tool and extended thinking |
+| `recipeWithTools` | A structured reply combined with your own tool and thinking |
 | `scorecardPromptFallback` | A `Map` field, which Anthropic can't constrain, so the schema goes in the prompt |
 | `taxonomyPromptFallback` | A recursive type, which also goes in the prompt |

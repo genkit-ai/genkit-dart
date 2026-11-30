@@ -57,10 +57,6 @@ void main() {
     });
 
     test('Claude 4.5 models default to manual thinking', () async {
-      final sonnet = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
-        thinking: AnthropicThinkingConfig(),
-      );
       final haiku = await requestOnTheWire(
         model: 'claude-haiku-4-5-20251001',
         thinking: AnthropicThinkingConfig(budgetTokens: 2048),
@@ -70,7 +66,6 @@ void main() {
         thinking: AnthropicThinkingConfig(),
       );
 
-      expect(sonnet['thinking'], {'type': 'enabled', 'budget_tokens': 1024});
       expect(haiku['thinking'], {'type': 'enabled', 'budget_tokens': 2048});
       expect(opus['thinking'], {'type': 'enabled', 'budget_tokens': 1024});
     });
@@ -81,7 +76,7 @@ void main() {
         thinking: AnthropicThinkingConfig(type: 'enabled', budgetTokens: 2048),
       );
       final adaptive = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         thinking: AnthropicThinkingConfig(type: 'adaptive', budgetTokens: 2048),
       );
 
@@ -140,7 +135,7 @@ void main() {
   group('thinking blocks on the wire', () {
     test('replays a prior assistant turn with its thinking block', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         thinking: AnthropicThinkingConfig(type: 'enabled', budgetTokens: 1024),
         messages: [
           Message(
@@ -179,7 +174,7 @@ void main() {
       // `ReasoningPart(reasoning: '', metadata: {redactedThinking})`. It is a
       // CustomPart now, matching JS, but the old shape must still replay.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         messages: [
           Message(
             role: Role.user,
@@ -214,7 +209,7 @@ void main() {
       // round-trip, or the upgrade silently drops the blocks this conversion
       // exists to preserve.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         messages: [
           Message(
             role: Role.user,
@@ -246,7 +241,7 @@ void main() {
 
     test('prefers the current key when a part carries both', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         messages: [
           Message(
             role: Role.user,
@@ -286,7 +281,7 @@ void main() {
       addTearDown(sub.cancel);
 
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         messages: [
           Message(
             role: Role.user,
@@ -318,7 +313,7 @@ void main() {
 
     test('omits an unsigned thinking block from the wire', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         thinking: AnthropicThinkingConfig(type: 'enabled', budgetTokens: 1024),
         messages: [
           Message(
