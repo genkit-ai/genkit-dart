@@ -53,8 +53,8 @@ const mistralUnknownSupports = <String, dynamic>{
 /// Curated by their `-latest` aliases, which are what Mistral's own samples
 /// use. `mistral-large-latest` points at Large 4. `mistral-medium-latest`
 /// points at Medium 3.5, which Mistral has deprecated, with retirement
-/// announced for 2027-04-30; it is curated as [OpenAIModelStage.legacy] until
-/// then. Any other name still resolves, taking [dynamicMistralModelInfo].
+/// announced for 2027-04-30; it is curated as [OpenAIModelStage.deprecated]
+/// until then. Any other name still resolves, taking [dynamicMistralModelInfo].
 ///
 /// [efforts] are the `reasoning_effort` levels the model takes, and empty for
 /// a model that takes none: Mistral answers "reasoning_effort is not enabled
@@ -105,7 +105,7 @@ enum KnownMistralModel {
     'Mistral Medium',
     multimodalSupports,
     efforts: {'none', 'high'},
-    stage: OpenAIModelStage.legacy,
+    stage: OpenAIModelStage.deprecated,
   );
 
   const KnownMistralModel(
@@ -133,10 +133,6 @@ enum KnownMistralModel {
   bool get reasons => efforts.isNotEmpty;
 
   /// Lifecycle stage, in the same vocabulary the OpenAI catalog uses.
-  ///
-  /// What Mistral calls deprecated (still served, retirement announced) is
-  /// [OpenAIModelStage.legacy] here. [OpenAIModelStage.deprecated] is for a
-  /// model Mistral no longer serves, which drops it from the listing.
   final OpenAIModelStage stage;
 
   /// Capability metadata registered for this model.
@@ -160,9 +156,11 @@ final Map<String, ModelInfo> knownMistralModels = Map.unmodifiable({
 });
 
 /// Mistral chat models the plugin lists without network access.
+///
+/// [OpenAIModelStage.deprecated] entries are listed too: Mistral serves them
+/// until their announced retirement.
 final List<String> knownMistralChatModels = List.unmodifiable([
-  for (final model in KnownMistralModel.values)
-    if (model.stage != OpenAIModelStage.deprecated) model.id,
+  for (final model in KnownMistralModel.values) model.id,
 ]);
 
 /// Mistral embedders the plugin curates, with the length of the vector each

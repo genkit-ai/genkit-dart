@@ -566,7 +566,7 @@ aliases of Mistral Large (Large 4), Mistral Small and Ministral 14B, 8B and 3B
 (image input, tools, JSON schema) and Codestral (text only), plus the
 `mistral-embed` (1024 dimensions) and `codestral-embed` (1536 dimensions)
 embedders. `mistral-medium-latest` points at Medium 3.5, which Mistral has
-deprecated; it is curated as `legacy` until it retires. Any other name resolves
+deprecated; it is listed with the `deprecated` stage until it retires. Any other name resolves
 too, described as text-only chat with neither tools nor JSON output claimed,
 since Mistral lists those per model.
 
