@@ -19,6 +19,8 @@ import 'dart:convert';
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_google_genai/common.dart';
+import 'package:genkit_google_genai/src/api_client.dart'
+    show interactionsApiRevision;
 import 'package:genkit_google_genai/src/google_api_client.dart';
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
@@ -317,8 +319,102 @@ void _requestTests() {
           'file_search_store_names': ['fileSearchStores/abc'],
         },
       ]);
-      expect((body['generation_config'] as Map)['tool_choice'], {
-        'allowed_tools': {'mode': 'any'},
+      expect((body['generation_config'] as Map)['tool_choice'], 'any');
+    });
+
+    group('tool choice', () {
+      final weatherTool = ToolDefinition(
+        name: 'getWeather',
+        description: 'Get the weather',
+      );
+
+      Future<Object?> toolChoiceFor({
+        ToolChoice? toolChoice,
+        Map<String, dynamic>? config,
+      }) async {
+        final plugin = InteractionsWirePlugin();
+        await _run(
+          plugin,
+          tools: [weatherTool],
+          toolChoice: toolChoice,
+          config: config,
+        );
+        return (plugin.lastBody['generation_config'] as Map?)?['tool_choice'];
+      }
+
+      // The server rejects {"allowed_tools": {"mode": "none" | "auto"}}
+      // with a 400, so these must be plain strings.
+      for (final (choice, expected) in [
+        (ToolChoice.auto, 'auto'),
+        (ToolChoice.none, 'none'),
+        (ToolChoice.required, 'any'),
+      ]) {
+        test('toolChoice ${choice.value} is sent as "$expected"', () async {
+          expect(await toolChoiceFor(toolChoice: choice), expected);
+        });
+      }
+
+      for (final mode in ['AUTO', 'NONE', 'ANY', 'VALIDATED']) {
+        test('functionCallingConfig mode $mode is a plain string', () async {
+          expect(
+            await toolChoiceFor(
+              config: {
+                'functionCallingConfig': {'mode': mode},
+              },
+            ),
+            mode.toLowerCase(),
+          );
+        });
+      }
+
+      test('allowedFunctionNames with ANY uses allowed_tools', () async {
+        expect(
+          await toolChoiceFor(
+            config: {
+              'functionCallingConfig': {
+                'mode': 'ANY',
+                'allowedFunctionNames': ['getWeather'],
+              },
+            },
+          ),
+          {
+            'allowed_tools': {
+              'mode': 'any',
+              'tools': ['getWeather'],
+            },
+          },
+        );
+      });
+
+      test('allowedFunctionNames without ANY or VALIDATED is dropped with '
+          'a warning', () async {
+        final warnings = _captureWarnings();
+        expect(
+          await toolChoiceFor(
+            config: {
+              'functionCallingConfig': {
+                'mode': 'AUTO',
+                'allowedFunctionNames': ['getWeather'],
+              },
+            },
+          ),
+          'auto',
+        );
+        expect(
+          await toolChoiceFor(
+            config: {
+              'functionCallingConfig': {
+                'allowedFunctionNames': ['getWeather'],
+              },
+            },
+          ),
+          isNull,
+        );
+        expect(warnings, [
+          'functionCallingConfig.allowedFunctionNames is not supported by '
+              "'gemini-3.8-flash' and was ignored. It only applies with mode "
+              "'ANY' or 'VALIDATED'.",
+        ]);
       });
     });
 
@@ -562,6 +658,14 @@ void _configTests() {
       expect(warnings.single, startsWith('Multiple candidates are not'));
     });
 
+    test('googleAI keeps its resend history whole and asks TTS models for '
+        'audio', () async {
+      final plugin = InteractionsWirePlugin();
+      expect(plugin.unsupportedResentStepTypes, isEmpty);
+      await _run(plugin, model: 'gemini-3.8-flash-tts');
+      expect(plugin.lastBody['response_format'], {'type': 'audio'});
+    });
+
     test('sends serviceTier', () async {
       final plugin = InteractionsWirePlugin();
       await _run(plugin, config: {'serviceTier': 'flex'});
@@ -574,7 +678,10 @@ void _configTests() {
 
 void _safetyAndSpeechTests() {
   group('safety and speech', () {
-    test('drops permissive safety settings', () async {
+    test('sends safety settings (BLOCK_NONE as off)', () async {
+      // The Gemini API accepts safety_settings on interactions, lower case
+      // without the HARM_CATEGORY_ prefix, but rejects block_none with a
+      // 400 (seen live, Nov 2026); off means the same there.
       final plugin = InteractionsWirePlugin();
       await _run(
         plugin,
@@ -585,32 +692,48 @@ void _safetyAndSpeechTests() {
               'threshold': 'BLOCK_NONE',
             },
             {
-              'category': 'HARM_CATEGORY_UNSPECIFIED',
+              'category': 'HARM_CATEGORY_DANGEROUS_CONTENT',
               'threshold': 'BLOCK_ONLY_HIGH',
+            },
+            {
+              'category': 'HARM_CATEGORY_HARASSMENT',
+              'threshold': 'BLOCK_LOW_AND_ABOVE',
+            },
+            {
+              'category': 'HARM_CATEGORY_UNSPECIFIED',
+              'threshold': 'BLOCK_LOW_AND_ABOVE',
+            },
+          ],
+        },
+      );
+      expect(plugin.lastBody['safety_settings'], [
+        {'type': 'hate_speech', 'threshold': 'off'},
+        {'type': 'dangerous_content', 'threshold': 'block_only_high'},
+        {'type': 'harassment', 'threshold': 'block_low_and_above'},
+      ]);
+      expect(
+        plugin.lastBody['generation_config'],
+        isNot(contains('safety_settings')),
+      );
+    });
+
+    test('sends no safety settings when none are left', () async {
+      final plugin = InteractionsWirePlugin();
+      await _run(
+        plugin,
+        config: {
+          'safetySettings': [
+            {
+              'category': 'HARM_CATEGORY_UNSPECIFIED',
+              'threshold': 'BLOCK_LOW_AND_ABOVE',
             },
           ],
         },
       );
       expect(plugin.lastBody, isNot(contains('safety_settings')));
-    });
 
-    test('throws for blocking safety settings', () async {
-      final plugin = InteractionsWirePlugin();
-      await expectLater(
-        _run(
-          plugin,
-          config: {
-            'safetySettings': [
-              {
-                'category': 'HARM_CATEGORY_HATE_SPEECH',
-                'threshold': 'BLOCK_ONLY_HIGH',
-              },
-            ],
-          },
-        ),
-        _throwsStatus(StatusCode.invalidArgument, contains('BLOCK_NONE')),
-      );
-      expect(plugin.requests, isEmpty);
+      await _run(plugin);
+      expect(plugin.lastBody, isNot(contains('safety_settings')));
     });
 
     test('maps the speech config', () async {
@@ -863,6 +986,41 @@ void _toolAndFormatOptionTests() {
       });
       expect(warnings, isEmpty);
     });
+
+    test('drops the vertexAI-only options with a warning, once per model '
+        'and field', () async {
+      final warnings = _captureWarnings();
+      final plugin = InteractionsWirePlugin();
+      final config = {
+        'location': 'us',
+        'labels': {'team': 'genkit'},
+        'vertexRetrieval': {
+          'datastore': {'dataStoreId': 'my-store'},
+        },
+        'payGo': 'flex',
+        'videoFormat': {'resolution': '720p', 'gcsUri': 'gs://bucket/out'},
+      };
+      const model = 'gemini-omni-1.1-flash';
+      await _run(plugin, model: model, config: config);
+      await _run(plugin, model: model, config: config);
+
+      final body = plugin.lastBody;
+      for (final key in ['location', 'labels', 'tools', 'pay_go']) {
+        expect(body, isNot(contains(key)), reason: key);
+      }
+      expect(body['response_format'], {'type': 'video', 'resolution': '720p'});
+      // The request config isn't changed.
+      expect(config['videoFormat'], containsPair('gcsUri', 'gs://bucket/out'));
+      String dropped(String field) =>
+          "$field is not supported by '$model' and was ignored.";
+      expect(warnings, [
+        dropped('location'),
+        dropped('labels'),
+        dropped('vertexRetrieval'),
+        dropped('payGo'),
+        dropped('videoFormat.gcsUri'),
+      ]);
+    });
   });
 }
 
@@ -896,6 +1054,23 @@ void _storeTests() {
       final plugin = InteractionsWirePlugin(store: true);
       await _run(plugin, messages: history);
       expect(plugin.lastBody['previous_interaction_id'], 'v1_prev');
+    });
+
+    test("the request's store wins over the plugin's", () async {
+      // false in the request turns off a plugin-wide true (JS ORs them).
+      var plugin = InteractionsWirePlugin(store: true);
+      await _run(plugin, messages: history, config: {'store': false});
+      var body = plugin.lastBody;
+      expect(body['store'], false);
+      expect(body, isNot(contains('previous_interaction_id')));
+      expect((body['input'] as List).length, 3);
+
+      // true in the request turns on storing over a plugin-wide false.
+      plugin = InteractionsWirePlugin(store: false);
+      await _run(plugin, messages: history, config: {'store': true});
+      body = plugin.lastBody;
+      expect(body['store'], true);
+      expect(body['previous_interaction_id'], 'v1_prev');
     });
 
     test('plugin-wide store: false is the default (stateless)', () async {

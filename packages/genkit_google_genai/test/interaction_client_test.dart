@@ -15,7 +15,8 @@
 import 'dart:convert';
 
 import 'package:genkit/genkit.dart';
-import 'package:genkit_google_genai/common.dart';
+import 'package:genkit_google_genai/src/api_client.dart';
+import 'package:genkit_google_genai/src/interaction_types.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -159,6 +160,32 @@ void main() {
         'model': 'gemini-3.8-flash',
         'input': 'Hi',
       });
+    });
+
+    test('interactionsPath replaces the default path', () async {
+      requests = [];
+      final client = GenerativeLanguageBaseClient(
+        baseUrl: 'https://example.test/',
+        apiUrlPrefix: 'v1beta1/projects/p/locations/global/publishers/google/',
+        interactionsPath: 'v1beta1/projects/p/locations/global/interactions',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            'data: {"event_type":"interaction.completed",'
+            '"interaction":{"status":"completed"}}\n\n',
+            200,
+          );
+        }),
+      );
+      await client
+          .createInteractionStream(
+            CreateInteractionRequest(model: 'gemini-3.8-flash', input: 'Hi'),
+          )
+          .toList();
+      expect(
+        requests.single.url.toString(),
+        'https://example.test/v1beta1/projects/p/locations/global/interactions',
+      );
     });
 
     test('createInteraction maps an Interactions error code', () {

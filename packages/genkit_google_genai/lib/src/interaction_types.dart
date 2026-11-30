@@ -20,8 +20,6 @@
 // Not ported yet (translate from the JS file when the feature arrives):
 // - DynamicAgentConfig, DeepResearchAgentConfig and the request field
 //   background: need background models (Deep Research).
-// - InteractionSafetySetting and the request fields safety_settings /
-//   labels: vertexAI only; come with vertexAI Interactions support.
 // - InteractionStreamResult: comes with the client (its Dart shape depends
 //   on the stream reader).
 //
@@ -128,12 +126,31 @@ extension type InteractionAllowedTools.fromJson(Map<String, Object?> json) {
   List<String>? get tools => _list(json['tools']);
 }
 
-extension type InteractionToolChoiceConfig.fromJson(Map<String, Object?> json) {
-  InteractionToolChoiceConfig({InteractionAllowedTools? allowedTools})
-    : this.fromJson({'allowed_tools': ?allowedTools});
+/// `generation_config.tool_choice`: either a plain mode string (`auto`,
+/// `any`, `none`, `validated`) or `{"allowed_tools": {...}}`.
+///
+/// The server only accepts `allowed_tools` with mode `any` or `validated`;
+/// `auto` and `none` must be sent as plain strings.
+extension type InteractionToolChoice._(Object json) {
+  InteractionToolChoice.mode(String mode) : this._(mode);
 
-  InteractionAllowedTools? get allowedTools =>
-      _wrap(json['allowed_tools'], InteractionAllowedTools.fromJson);
+  InteractionToolChoice.allowedTools(InteractionAllowedTools allowedTools)
+    : this._({'allowed_tools': allowedTools});
+
+  /// The plain mode, or null when this is an `allowed_tools` config.
+  String? get mode => switch (json) {
+    final String mode => mode,
+    _ => null,
+  };
+
+  /// The `allowed_tools` config, or null when this is a plain mode.
+  InteractionAllowedTools? get allowedTools => switch (json) {
+    final Map<Object?, Object?> map => _wrap(
+      map['allowed_tools'],
+      InteractionAllowedTools.fromJson,
+    ),
+    _ => null,
+  };
 }
 
 /// A tool that can be used by the model to connect to remote MCP servers.
@@ -1057,7 +1074,7 @@ extension type ModelGenerationConfig.fromJson(Map<String, Object?> json) {
     double? topP,
     int? seed,
     List<String>? stopSequences,
-    Object? toolChoice,
+    InteractionToolChoice? toolChoice,
     String? thinkingLevel,
     String? thinkingSummaries,
     int? maxOutputTokens,
@@ -1090,10 +1107,13 @@ extension type ModelGenerationConfig.fromJson(Map<String, Object?> json) {
   /// A list of character sequences that will stop output interaction.
   List<String>? get stopSequences => _list(json['stop_sequences']);
 
-  /// The tool choice for the interaction: a string (`auto`, `any`, `none`,
-  /// `validated`) or an [InteractionToolChoiceConfig] map.
-  Object? get toolChoice => json['tool_choice'];
-  set toolChoice(Object? value) => _set(json, 'tool_choice', value);
+  /// The tool choice for the interaction.
+  InteractionToolChoice? get toolChoice => switch (json['tool_choice']) {
+    final Object value => InteractionToolChoice._(value),
+    null => null,
+  };
+  set toolChoice(InteractionToolChoice? value) =>
+      _set(json, 'tool_choice', value);
 
   /// The level of thought tokens that the model should generate:
   /// `minimal`, `low`, `medium` or `high`.
@@ -1155,6 +1175,24 @@ extension type const ResponseModality(String value) {
   static const audio = ResponseModality('audio');
 }
 
+/// A safety setting: the threshold for blocking one harm category.
+extension type InteractionSafetySetting.fromJson(Map<String, Object?> json) {
+  InteractionSafetySetting({
+    required String type,
+    required String threshold,
+    String? method,
+  }) : this.fromJson({'type': type, 'threshold': threshold, 'method': ?method});
+
+  /// The harm category, e.g. `hate_speech`.
+  String? get type => json['type'] as String?;
+
+  /// The blocking threshold, e.g. `block_low_and_above`.
+  String? get threshold => json['threshold'] as String?;
+
+  /// Whether to block by probability (default) or by severity.
+  String? get method => json['method'] as String?;
+}
+
 /// Parameters for creating interactions.
 extension type CreateInteractionRequest.fromJson(Map<String, Object?> json) {
   CreateInteractionRequest({
@@ -1172,6 +1210,8 @@ extension type CreateInteractionRequest.fromJson(Map<String, Object?> json) {
     ModelGenerationConfig? generationConfig,
     InteractionsAgentConfig? agentConfig,
     ServiceTier? serviceTier,
+    List<InteractionSafetySetting>? safetySettings,
+    Map<String, String>? labels,
   }) : this.fromJson({
          'previous_interaction_id': ?previousInteractionId,
          'model': ?model,
@@ -1187,6 +1227,8 @@ extension type CreateInteractionRequest.fromJson(Map<String, Object?> json) {
          'generation_config': ?generationConfig,
          'agent_config': ?agentConfig,
          'service_tier': ?serviceTier,
+         'safety_settings': ?safetySettings,
+         'labels': ?labels,
        });
 
   /// The ID of the previous interaction, if any.
@@ -1243,6 +1285,14 @@ extension type CreateInteractionRequest.fromJson(Map<String, Object?> json) {
       _wrap(json['agent_config'], InteractionsAgentConfig.fromJson);
 
   ServiceTier? get serviceTier => _wrap(json['service_tier'], ServiceTier.new);
+
+  /// Safety settings (googleAI doesn't accept a `block_none` threshold).
+  List<InteractionSafetySetting>? get safetySettings =>
+      _wrapAll(json['safety_settings'], InteractionSafetySetting.fromJson);
+
+  /// Key-value labels for cost tracking. vertexAI only.
+  Map<String, String>? get labels =>
+      (json['labels'] as Map?)?.cast<String, String>();
 }
 
 // Stream deltas (the `delta` of a `step.delta` event). Response-only.

@@ -27,7 +27,6 @@
 // a stream).
 //
 // Not ported yet (translate from the JS file when the feature arrives):
-// - toInteractionSafetySettings: vertexAI only.
 // - fromInteraction (to an Operation): needs background models.
 // - toInteractionRole: unused in JS.
 //
@@ -307,31 +306,36 @@ selectInteractionInput(
 /// Converts `functionCallingConfig` (or, without it, the request's
 /// `toolChoice`) to the Interactions `generation_config.tool_choice`.
 /// Returns null when neither sets anything.
-InteractionToolChoiceConfig? toInteractionToolChoice(
-  GeminiFunctionCallingConfig? functionCallingConfig, [
+///
+/// The server only accepts `allowed_tools` with mode `any` or `validated`
+/// (`{"allowed_tools": {"mode": "none"}}` is a 400), so every other mode is
+/// sent as a plain string. `allowedFunctionNames` without `ANY` or
+/// `VALIDATED` can't be expressed and is dropped via [drop].
+InteractionToolChoice? toInteractionToolChoice(
+  GeminiFunctionCallingConfig? functionCallingConfig, {
   String? toolChoice,
-]) {
+  void Function(String field)? drop,
+}) {
   if (functionCallingConfig != null) {
     final mode = functionCallingConfig.mode?.toLowerCase();
     final validMode = !_isEmpty(mode) && mode != 'mode_unspecified'
         ? mode
         : null;
     final names = functionCallingConfig.allowedFunctionNames;
-    if (validMode == null && (names == null || names.isEmpty)) {
-      return null;
+    final hasNames = names != null && names.isNotEmpty;
+    if (hasNames && (validMode == 'any' || validMode == 'validated')) {
+      return InteractionToolChoice.allowedTools(
+        InteractionAllowedTools(mode: validMode, tools: names),
+      );
     }
-    return InteractionToolChoiceConfig(
-      allowedTools: InteractionAllowedTools(mode: validMode, tools: names),
-    );
+    if (hasNames) drop?.call('functionCallingConfig.allowedFunctionNames');
+    return validMode == null ? null : InteractionToolChoice.mode(validMode);
   }
-  if (!_isEmpty(toolChoice)) {
-    return InteractionToolChoiceConfig(
-      allowedTools: InteractionAllowedTools(
-        mode: toolChoice == 'required' ? 'any' : toolChoice,
-      ),
-    );
-  }
-  return null;
+  return switch (toolChoice) {
+    'required' => InteractionToolChoice.mode('any'),
+    null || '' => null,
+    final String choice => InteractionToolChoice.mode(choice),
+  };
 }
 
 /// Converts a `googleSearch` option (`true`, or a map) to an Interactions
@@ -473,6 +477,51 @@ Object? toInteractionResponseFormat({
   final result = entries.values.toList();
   if (result.isEmpty) return null;
   return result.length == 1 ? result.single : result;
+}
+
+/// Converts generateContent-style safety settings to the Interactions API
+/// shape: `type` without the `HARM_CATEGORY_` prefix, and lower-case values
+/// (`HARM_CATEGORY_HATE_SPEECH` / `BLOCK_LOW_AND_ABOVE` -> `hate_speech` /
+/// `block_low_and_above`). The server rejects the upper-case values with a
+/// 400. `HARM_CATEGORY_UNSPECIFIED` has no equivalent and is left out; a
+/// setting without a category or threshold is left out with a warning (as
+/// on generateContent), instead of a vague 400 for an empty value. Unlike
+/// JS (whose config schema passes unknown keys through), only the two typed
+/// fields of [GeminiSafetySettings] are read.
+///
+/// With [blockNoneAsOff] (googleAI), `BLOCK_NONE` is sent as `off`: the
+/// Gemini API rejects `block_none` with a 400 ("allowed on the Gemini
+/// Enterprise Agent Platform"; seen live Nov 2026) and `off` means the same
+/// there. The platform accepts `block_none`, so vertexAI keeps it.
+///
+/// Returns null when [settings] is null or nothing is left.
+List<InteractionSafetySetting>? toInteractionSafetySettings(
+  List<GeminiSafetySettings>? settings, {
+  bool blockNoneAsOff = false,
+}) {
+  if (settings == null) return null;
+  final result = <InteractionSafetySetting>[];
+  for (final setting in settings) {
+    final category = setting.category;
+    final threshold = setting.threshold;
+    if (category == 'HARM_CATEGORY_UNSPECIFIED') continue;
+    if (category == null || threshold == null) {
+      logger.warning(
+        'Dropping safety setting without a category or threshold: the API '
+        'needs both.',
+      );
+      continue;
+    }
+    result.add(
+      InteractionSafetySetting(
+        type: category.replaceFirst('HARM_CATEGORY_', '').toLowerCase(),
+        threshold: blockNoneAsOff && threshold.toUpperCase() == 'BLOCK_NONE'
+            ? 'off'
+            : threshold.toLowerCase(),
+      ),
+    );
+  }
+  return result.isEmpty ? null : result;
 }
 
 /// Converts a generateContent-style `speechConfig` to the Interactions API
@@ -1724,21 +1773,27 @@ Part _fromFunctionResultContent(FunctionResultContent content) {
 }
 
 /// Converts Interactions API token usage to Genkit usage.
+///
+/// The per-modality breakdowns are token counts, so they go in `custom` as
+/// e.g. `inputTextTokens` / `outputImageTokens`: Genkit's `inputCharacters`,
+/// `inputImages`, ... fields count characters and media parts.
 GenerationUsage _fromInteractionUsage(Usage usage) {
-  int? tokensFor(List<ModalityTokens>? byModality, String modality) {
-    // Like JS, the last entry for a modality wins.
-    int? tokens;
-    for (final m in byModality ?? const <ModalityTokens>[]) {
-      if (m.modality?.value == modality) tokens = m.tokens;
-    }
-    return tokens;
-  }
-
-  final input = usage.inputTokensByModality;
-  final output = usage.outputTokensByModality;
-
   // Genkit has no standard fields for these.
   final custom = <String, dynamic>{};
+  void addModalityTokens(String direction, List<ModalityTokens>? breakdown) {
+    for (final m in breakdown ?? const <ModalityTokens>[]) {
+      final modality = m.modality?.value;
+      final tokens = m.tokens;
+      if (!_isEmpty(modality) && tokens != null) {
+        final name = modality![0].toUpperCase() + modality.substring(1);
+        final key = '$direction${name}Tokens';
+        custom[key] = ((custom[key] as int?) ?? 0) + tokens;
+      }
+    }
+  }
+
+  addModalityTokens('input', usage.inputTokensByModality);
+  addModalityTokens('output', usage.outputTokensByModality);
   // Tokens loaded by tools, e.g. video frames read during agentic video
   // understanding.
   final toolUseTokens = usage.totalToolUseTokens;
@@ -1761,14 +1816,6 @@ GenerationUsage _fromInteractionUsage(Usage usage) {
     totalTokens: usage.totalTokens,
     cachedContentTokens: usage.totalCachedTokens,
     thoughtsTokens: usage.totalThoughtTokens,
-    inputCharacters: tokensFor(input, 'text'),
-    inputImages: tokensFor(input, 'image'),
-    inputAudioFiles: tokensFor(input, 'audio'),
-    inputVideos: tokensFor(input, 'video'),
-    outputCharacters: tokensFor(output, 'text'),
-    outputImages: tokensFor(output, 'image'),
-    outputAudioFiles: tokensFor(output, 'audio'),
-    outputVideos: tokensFor(output, 'video'),
     custom: custom.isEmpty ? null : custom,
   );
 }
@@ -1966,8 +2013,15 @@ Part removeId3FromAudio(Part part) {
 ///    and continues with `audio/l16` chunks (seen live). Those chunks go
 ///    into the WAV's `data` chunk, giving one WAV like a non-streamed
 ///    response.
-/// Other parts are kept as they are.
+/// In a message with audio, empty text parts that carry nothing else (no
+/// metadata such as a thought signature) are dropped: the server's last
+/// streamed chunk adds one (`{"text": ""}`, seen live on vertexAI
+/// generateContent TTS), which would otherwise sit next to the joined audio.
+/// JS keeps it. Other parts are kept as they are.
 List<Part> mergeStreamedAudio(List<Part> parts) {
+  if (parts.any((p) => p.media != null)) {
+    parts = parts.where((p) => !_isBareEmptyText(p)).toList();
+  }
   Uint8List concat(Iterable<Part> chunks) {
     final builder = BytesBuilder(copy: false);
     for (final chunk in chunks) {
@@ -2018,6 +2072,16 @@ List<Part> mergeStreamedAudio(List<Part> parts) {
     i++;
   }
   return merged;
+}
+
+/// Whether [part] is a text part with empty text and nothing else (no
+/// metadata, or an empty metadata map).
+bool _isBareEmptyText(Part part) {
+  final json = part.toJson();
+  final metadata = json['metadata'];
+  return json['text'] == '' &&
+      json.keys.every((k) => k == 'text' || k == 'metadata') &&
+      (metadata == null || (metadata is Map && metadata.isEmpty));
 }
 
 // ---------------------------------------------------------------------------
@@ -2429,6 +2493,8 @@ class InteractionStreamAssembler {
 const _droppedConfigFieldHints = {
   'thinkingConfig.thinkingBudget':
       " Use thinkingConfig.thinkingLevel ('LOW' | 'MEDIUM' | 'HIGH') instead.",
+  'functionCallingConfig.allowedFunctionNames':
+      " It only applies with mode 'ANY' or 'VALIDATED'.",
 };
 
 /// `model:field` pairs that have already been warned about.
