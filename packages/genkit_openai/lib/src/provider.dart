@@ -57,8 +57,8 @@ final class OpenAIProvider {
   /// stage, snapshot list — describe something the backend is not.
   final ModelInfo Function(String model, {required bool compat}) infoFor;
 
-  /// Whether the named model thinks before answering, or `null` when the name
-  /// is not curated and so has no claim to check.
+  /// Whether the named model thinks before answering, or `null` when there is
+  /// no claim to check.
   final bool? Function(String model) reasonsFor;
 
   /// The `reasoningEffort` levels the named model takes, or null when any
@@ -247,6 +247,7 @@ final openAIProvider = OpenAIProvider(
   embedderIds: knownEmbedderModels,
   speechIds: knownSpeechModels,
   transcriptionIds: knownTranscriptionModels,
+  servesModel: openAIChatCompletionsServes,
   objectSchemaRoot: true,
 );
 

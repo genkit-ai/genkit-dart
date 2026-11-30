@@ -264,20 +264,17 @@ void main() {
       }
     });
 
-    test('the alias of a deprecated model is legacy, and still listed', () {
-      // Mistral still serves Medium 3.5 until its announced retirement, which
-      // is what `legacy` means in this vocabulary.
+    test('the alias of a deprecated model is deprecated, and still listed', () {
       for (final model in [KnownMistralModel.mistralMedium]) {
-        expect(model.stage, OpenAIModelStage.legacy, reason: model.id);
-        expect(model.info.stage, 'legacy', reason: model.id);
+        expect(model.stage, OpenAIModelStage.deprecated, reason: model.id);
+        expect(model.info.stage, 'deprecated', reason: model.id);
         expect(knownMistralChatModels, contains(model.id));
       }
     });
 
-    test('only a deprecated entry is withheld from the listing', () {
+    test('every curated entry is listed, whatever its stage', () {
       expect(knownMistralChatModels, [
-        for (final model in KnownMistralModel.values)
-          if (model.stage != OpenAIModelStage.deprecated) model.id,
+        for (final model in KnownMistralModel.values) model.id,
       ]);
     });
 
