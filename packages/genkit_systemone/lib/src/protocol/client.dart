@@ -480,33 +480,36 @@ final class DecideClient {
     }
     // A cancel aborts the request on a client that supports aborting, and
     // ends the wait on any client, so an answer that arrives after the caller
-    // gave up is dropped.
+    // gave up is dropped. The cancel and the timeout complete their own
+    // future before the abort, so the wait ends with them, not with the
+    // error the aborted request throws.
     final cancelled = Completer<Never>();
     final stopListening = cancel?.onCancelWithReason((reason) {
-      if (!abort.isCompleted) abort.complete();
       if (!cancelled.isCompleted) {
         cancelled.completeError(
           CancelledException(reason: reason, token: cancel),
         );
       }
+      if (!abort.isCompleted) abort.complete();
     });
+    // The timeout is a Timer of its own, cancelled below, so an attempt a
+    // cancel ended does not leave it running to hold the isolate open.
+    final timedOut = Completer<Never>();
+    final timer = timeout == null
+        ? null
+        : Timer(timeout, () {
+            timedOut.completeError(TimeoutException('no response in $timeout'));
+            if (!abort.isCompleted) abort.complete();
+          });
     final int status;
     final String body;
     final Map<String, String> responseHeaders;
     try {
-      var attempt = _send(req);
-      if (timeout != null) {
-        attempt = attempt.timeout(
-          timeout,
-          onTimeout: () {
-            if (!abort.isCompleted) abort.complete();
-            throw TimeoutException('no response in $timeout');
-          },
-        );
-      }
-      (status, body, responseHeaders) = await (cancel == null
-          ? attempt
-          : Future.any([attempt, cancelled.future]));
+      (status, body, responseHeaders) = await Future.any([
+        _send(req, abort),
+        if (timer != null) timedOut.future,
+        if (cancel != null) cancelled.future,
+      ]);
     } on GenkitException {
       // The response cap or a cancel: neither is worth another attempt.
       rethrow;
@@ -525,6 +528,7 @@ final class DecideClient {
         retry: true,
       );
     } finally {
+      timer?.cancel();
       stopListening?.call();
     }
     if (status ~/ 100 == 2) {
@@ -555,12 +559,17 @@ final class DecideClient {
   }
 
   /// Sends [req] and reads its response, refusing one larger than
-  /// [_maxBodyBytes] rather than cutting it.
-  Future<(int, String, Map<String, String>)> _send(http.BaseRequest req) async {
+  /// [_maxBodyBytes] rather than cutting it. A refused response completes
+  /// [abort], so a client that can abort drops the connection at once.
+  Future<(int, String, Map<String, String>)> _send(
+    http.BaseRequest req,
+    Completer<void> abort,
+  ) async {
     final resp = await httpClient.send(req);
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in resp.stream) {
       if (bytes.length + chunk.length > _maxBodyBytes) {
+        if (!abort.isCompleted) abort.complete();
         throw GenkitException(
           '${endpoint.name}: response is larger than $_maxBodyBytes bytes',
           status: StatusCode.internal,

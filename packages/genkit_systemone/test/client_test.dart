@@ -204,6 +204,102 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
   });
 
+  test('a cancel mid-request aborts it, and is reported as a cancel', () async {
+    final controller = CancellationController();
+    var aborted = false;
+    var calls = 0;
+    final client = DecideClient(
+      httpClient: _AbortableClient((req, abort) async {
+        calls++;
+        await abort;
+        aborted = true;
+        throw http.RequestAbortedException(req.url);
+      }),
+      baseUrl: 'https://decisions.test',
+      endpoint: Endpoint(name: 'test', path: ''),
+      sleep: (_) async {},
+    );
+    final call = client.decide('m', request(), cancel: controller.token);
+    await Future<void>.delayed(Duration.zero);
+    controller.cancel('caller gave up');
+    await expectLater(
+      call,
+      throwsA(
+        isA<CancelledException>().having(
+          (e) => e.message,
+          'message',
+          'caller gave up',
+        ),
+      ),
+    );
+    // The aborted request's own error lands after the cancel; let it.
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted, isTrue);
+    expect(calls, 1);
+  });
+
+  test('a cancel leaves no timeout timer running', () async {
+    // Every timer made in the zone, so the test can see which are still
+    // pending once the cancel has been reported.
+    final timers = <(Duration, Timer)>[];
+    await runZoned(
+      () async {
+        final controller = CancellationController();
+        final client = DecideClient(
+          // Never answers, and cannot be aborted.
+          httpClient: MockClient((req) => Completer<http.Response>().future),
+          baseUrl: 'https://decisions.test',
+          endpoint: Endpoint(name: 'test', path: ''),
+          timeout: const Duration(seconds: 30),
+        );
+        final call = client.decide('m', request(), cancel: controller.token);
+        await Future<void>.delayed(Duration.zero);
+        controller.cancel('caller gave up');
+        await expectLater(call, throwsA(isA<CancelledException>()));
+      },
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, f) {
+          final timer = parent.createTimer(zone, duration, f);
+          timers.add((duration, timer));
+          return timer;
+        },
+      ),
+    );
+    final timeouts = [
+      for (final (duration, timer) in timers)
+        if (duration == const Duration(seconds: 30)) timer,
+    ];
+    expect(timeouts, hasLength(1));
+    expect(timeouts.single.isActive, isFalse);
+  });
+
+  test('a timeout aborts the attempt it ends', () async {
+    final aborted = <bool>[];
+    final client = DecideClient(
+      httpClient: _AbortableClient((req, abort) async {
+        // Answers only when aborted, as a client that drops the connection.
+        await abort;
+        aborted.add(true);
+        throw http.RequestAbortedException(req.url);
+      }),
+      baseUrl: 'https://decisions.test',
+      endpoint: Endpoint(name: 'test', path: ''),
+      timeout: const Duration(milliseconds: 20),
+      sleep: (_) async {},
+    );
+    await expectLater(
+      client.decide('m', request()),
+      throwsA(
+        isA<GenkitException>()
+            .having((e) => e.status, 'status', StatusCode.unavailable)
+            .having((e) => e.message, 'message', contains('no response')),
+      ),
+    );
+    // Future.any drops the aborted attempts' errors; let them land.
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted, [true, true, true]);
+  });
+
   test('a timeout bounds an attempt, and is retried', () async {
     var calls = 0;
     final client = DecideClient(
@@ -564,6 +660,44 @@ void main() {
     );
   });
 
+  test('a response over 8 MiB aborts the request', () async {
+    var aborted = false;
+    var chunksSent = 0;
+    final client = DecideClient(
+      httpClient: _AbortableClient((req, abort) async {
+        final body = StreamController<List<int>>();
+        unawaited(
+          abort.then((_) {
+            aborted = true;
+            body.close();
+          }),
+        );
+        // Sends 1 MiB chunks for as long as the reader takes them.
+        body.onListen = () async {
+          while (!aborted && !body.isClosed) {
+            body.add(List.filled(1 << 20, 0x20));
+            chunksSent++;
+            await Future<void>.delayed(Duration.zero);
+          }
+        };
+        return http.StreamedResponse(body.stream, 200);
+      }),
+      baseUrl: 'https://decisions.test',
+      endpoint: Endpoint(name: 'test', path: ''),
+    );
+    await expectLater(
+      client.decide('m', request()),
+      throwsA(
+        isA<GenkitException>()
+            .having((e) => e.status, 'status', StatusCode.internal)
+            .having((e) => e.message, 'message', contains('larger than')),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted, isTrue);
+    expect(chunksSent, 9);
+  });
+
   test(
     'an Error in the client is a bug: not retried, not UNAVAILABLE',
     () async {
@@ -602,4 +736,22 @@ void main() {
     );
     expect(parseRetryAfter(null), isNull);
   });
+}
+
+/// A client whose requests can be aborted: [handler] gets each request and
+/// the future its abort trigger completes.
+final class _AbortableClient extends http.BaseClient {
+  _AbortableClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(
+    http.BaseRequest req,
+    Future<void> abort,
+  )
+  handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => handler(
+    request,
+    (request as http.Abortable).abortTrigger ?? Completer<void>().future,
+  );
 }
