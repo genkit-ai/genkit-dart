@@ -378,49 +378,64 @@ void main() {
       );
     }
 
-    /// Applies [bumps] and returns the packages whose api.txt was regenerated.
+    /// Applies [bumps] and returns the api_summary calls as `package flag`.
     Future<List<String>> apply(
       List<Package> pkgs,
-      Map<String, String> bumps,
-    ) async {
+      Map<String, String> bumps, {
+      bool checkFails = false,
+    }) async {
       final packages = {for (final p in pkgs) p.name: p};
-      final written = <String>[];
+      final calls = <String>[];
       await VersionApplier(
         Workspace(packages),
         FakeGit(packages),
-        apiSummaryWriter: (path) async => written.add(p.basename(path)),
+        apiSummary: (path, flag) async {
+          calls.add('${p.basename(path)} $flag');
+          if (checkFails && flag == '--check') throw StateError('stale');
+        },
       ).apply(versions(bumps));
-      return written;
+      return calls;
     }
 
-    test('regenerate api.txt of a bumped package', () async {
-      final written = await apply(
+    test('check, then regenerate api.txt of a bumped package', () async {
+      final calls = await apply(
         [
           diskPkg('genkit', '1.0.3', apiTxt: true),
           diskPkg('schemantic', '1.0.0'),
         ],
         {'genkit': '1.0.4'},
       );
-      expect(written, ['genkit']);
+      expect(calls, ['genkit --check', 'genkit --write']);
     });
 
     test('regenerate api.txt when only a dependency is bumped', () async {
-      final written = await apply(
+      final calls = await apply(
         [
           diskPkg('genkit', '1.0.3', deps: ['schemantic'], apiTxt: true),
           diskPkg('schemantic', '1.0.0'),
         ],
         {'schemantic': '1.0.1'},
       );
-      expect(written, ['genkit']);
+      expect(calls, ['genkit --check', 'genkit --write']);
     });
 
     test('leave a package without api.txt alone', () async {
-      final written = await apply(
+      final calls = await apply(
         [diskPkg('genkit_mcp', '1.0.3')],
         {'genkit_mcp': '1.0.4'},
       );
-      expect(written, isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    test('write nothing when api.txt is already stale', () async {
+      final genkit = diskPkg('genkit', '1.0.3', apiTxt: true);
+      await expectLater(
+        apply([genkit], {'genkit': '1.0.4'}, checkFails: true),
+        throwsStateError,
+      );
+      final pubspec = File(p.join(genkit.path, 'pubspec.yaml'));
+      expect(pubspec.readAsStringSync(), contains('version: 1.0.3'));
+      expect(File(p.join(genkit.path, 'CHANGELOG.md')).existsSync(), isFalse);
     });
   });
 }

@@ -562,21 +562,19 @@ class VersionPlanner {
   }
 }
 
-/// Regenerates the `api.txt` golden of the package at [packagePath].
-typedef ApiSummaryWriter = Future<void> Function(String packagePath);
+/// Runs `api_summary` with [flag] (`--check` or `--write`) in [packagePath].
+typedef ApiSummaryRunner =
+    Future<void> Function(String packagePath, String flag);
 
-/// Runs `dart run api_summary --write` in [packagePath].
-Future<void> writeApiSummary(String packagePath) async {
-  final result = await Process.run('dart', [
-    'run',
-    'api_summary',
-    '--write',
-  ], workingDirectory: packagePath);
+/// Runs `dart run api_summary [flag]` in [packagePath], throwing on failure.
+Future<void> runApiSummary(String packagePath, String flag) async {
+  final args = ['run', 'api_summary', flag];
+  final result = await Process.run('dart', args, workingDirectory: packagePath);
   if (result.exitCode != 0) {
     throw ProcessException(
       'dart',
-      ['run', 'api_summary', '--write'],
-      'Failed to regenerate api.txt in $packagePath:\n'
+      args,
+      'api_summary $flag failed in ${p.normalize(packagePath)}:\n'
           '${result.stdout}${result.stderr}',
       result.exitCode,
     );
@@ -587,21 +585,30 @@ class VersionApplier {
   final Workspace workspace;
   final GitService git;
   final bool graduate;
-  final ApiSummaryWriter apiSummaryWriter;
+  final ApiSummaryRunner apiSummary;
 
   VersionApplier(
     this.workspace,
     this.git, {
     this.graduate = false,
-    this.apiSummaryWriter = writeApiSummary,
+    this.apiSummary = runApiSummary,
   });
 
   /// Applies [bumps] and returns the names of the packages it modified.
   ///
-  /// A modified package with an `api.txt` gets it regenerated once every
-  /// pubspec is written, since it records the package's version constant and
-  /// dependency constraints.
+  /// Every package to modify that has an `api.txt` must match it before any
+  /// file is written, and gets it regenerated once every pubspec is written,
+  /// since it records the package's version constant and dependency
+  /// constraints.
   Future<Set<String>> apply(Map<String, Version> bumps) async {
+    for (final pkg in workspace.packages.values) {
+      final touched =
+          bumps.containsKey(pkg.name) || bumps.keys.any(pkg.dependsOn);
+      if (touched && await File(p.join(pkg.path, 'api.txt')).exists()) {
+        await apiSummary(pkg.path, '--check');
+      }
+    }
+
     final modifiedPackages = <String>{};
 
     for (final pkg in workspace.packages.values) {
@@ -743,7 +750,7 @@ class VersionApplier {
       final pkg = workspace.packages[name]!;
       if (await File(p.join(pkg.path, 'api.txt')).exists()) {
         print('Regenerating ${p.normalize(p.join(pkg.path, 'api.txt'))}...');
-        await apiSummaryWriter(pkg.path);
+        await apiSummary(pkg.path, '--write');
       }
     }
 
