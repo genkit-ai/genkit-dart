@@ -71,6 +71,22 @@ final geminiVideoSupports = Map<String, dynamic>.unmodifiable({
   'output': List<String>.unmodifiable(['media']),
 });
 
+/// The capability profile every speech-to-text model (`gemini-*-transcribe*`)
+/// advertises, curated or not (as in the JS plugin).
+///
+/// Audio in, the transcript out as text (with word_info annotations when word
+/// timestamps or diarization are on). No tools, thinking or structured output
+/// (per the model page).
+final geminiTranscribeSupports = Map<String, dynamic>.unmodifiable({
+  'multiturn': true,
+  'media': true,
+  'tools': false,
+  'toolChoice': false,
+  'systemRole': true,
+  'constrained': false,
+  'output': List<String>.unmodifiable(['text']),
+});
+
 /// The image profile without native constrained generation, for image models
 /// whose structured output doesn't work (with a schema they still return
 /// only an image; checked live by the JS plugin, Oct 2026). Genkit then asks
@@ -99,17 +115,21 @@ enum GeminiModelFamily {
   /// Text-to-speech models (`gemini-*-tts*`).
   tts,
 
+  /// Speech-to-text models (`gemini-*-transcribe*`).
+  transcribe,
+
   /// Video generation models (`gemini-omni-*`).
   video;
 
   /// Classifies a bare model name by its Gemini modality marker.
   ///
-  /// `-tts` wins over `-image`, Nano Banana names are image models and Omni
-  /// names video models (as in the JS plugins), and any name outside the
-  /// `gemini-` namespace is text.
+  /// `-tts` wins over `-image`, `-transcribe` names are speech-to-text, Nano
+  /// Banana names are image models and Omni names video models (as in the JS
+  /// plugins), and any name outside the `gemini-` namespace is text.
   static GeminiModelFamily of(String modelName) {
     if (!modelName.startsWith('gemini-')) return text;
     if (modelName.contains('-tts')) return tts;
+    if (modelName.contains('-transcribe')) return transcribe;
     if (modelName.contains('-image') ||
         modelName.startsWith('gemini-nano-banana-')) {
       return image;
@@ -122,6 +142,7 @@ enum GeminiModelFamily {
   Map<String, dynamic> get supports => switch (this) {
     text || image => _multimodalSupports,
     tts => geminiTtsSupports,
+    transcribe => geminiTranscribeSupports,
     video => geminiVideoSupports,
   };
 
@@ -130,6 +151,7 @@ enum GeminiModelFamily {
     text => GeminiOptions.$schema,
     image => GeminiImageOptions.$schema,
     tts => GeminiTtsOptions.$schema,
+    transcribe => GeminiTranscribeOptions.$schema,
     video => GeminiVideoOptions.$schema,
   };
 }
@@ -148,7 +170,9 @@ enum GeminiModelStage {
   /// projects that used it before.
   legacy,
 
-  /// Deprecated by Google, or less than a month from shutdown.
+  /// Less than 30 days from its shutdown date, or already routed to another
+  /// model by the server. (A recommended replacement without a shutdown date
+  /// doesn't make a model deprecated.)
   deprecated;
 
   /// The `stage` string carried in [ModelInfo].
@@ -181,6 +205,9 @@ enum KnownGeminiModel {
     'gemini-flash-lite-latest',
     'Gemini Flash Lite (latest)',
   ),
+  gemini4Carbon('gemini-4-carbon', 'Gemini 4 Carbon'),
+  gemini4Neon('gemini-4-neon', 'Gemini 4 Neon'),
+  gemini4Hydrogen('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
   gemini4Argon('gemini-4-argon', 'Gemini 4 Argon'),
   gemini38Flash('gemini-3.8-flash', 'Gemini 3.8 Flash'),
   gemini36Flash('gemini-3.6-flash', 'Gemini 3.6 Flash'),
@@ -222,9 +249,15 @@ enum KnownGeminiModel {
     family: .image,
     interactions: false,
   ),
-  geminiOmni11Flash(
-    'gemini-omni-1.1-flash',
-    'Gemini Omni 1.1 Flash',
+  gemini31FlashImage(
+    'gemini-3.1-flash-image',
+    'Gemini 3.1 Flash Image',
+    family: .image,
+    interactions: false,
+  ),
+  geminiOmni12Flash(
+    'gemini-omni-1.2-flash',
+    'Gemini Omni 1.2 Flash',
     family: .video,
   ),
   gemini38FlashTts(
@@ -237,6 +270,11 @@ enum KnownGeminiModel {
     'Gemini 3.8 Flash Lite TTS',
     family: .tts,
   ),
+  gemini35Transcribe(
+    'gemini-3.5-transcribe',
+    'Gemini 3.5 Transcribe',
+    family: .transcribe,
+  ),
 
   // Hidden models (JS HIDDEN_MODELS): models we no longer suggest, but that
   // still work. They still resolve and are still listed, with their stage.
@@ -244,20 +282,25 @@ enum KnownGeminiModel {
   // Interactions API, which unlisted names default to. Remove an entry once
   // the server returns 404 for it.
 
-  // Gemini 2.5: Google limits access to projects that used it before; new
-  // projects should use newer models.
+  // Deprecated: from Dec 1 2026 the server routes requests for these to
+  // gemini-3.8-flash (2.5 Pro) and gemini-3.5-flash-lite (2.5 Flash). Still
+  // sent through generateContent, as before: the routing happens on the
+  // server.
   gemini25Pro(
     'gemini-2.5-pro',
     'Gemini 2.5 Pro',
-    stage: .legacy,
+    stage: .deprecated,
     interactions: false,
   ),
   gemini25Flash(
     'gemini-2.5-flash',
     'Gemini 2.5 Flash',
-    stage: .legacy,
+    stage: .deprecated,
     interactions: false,
   ),
+
+  // Gemini 2.5: Google limits access to projects that used it before; new
+  // projects should use newer models.
   gemini25FlashLite(
     'gemini-2.5-flash-lite',
     'Gemini 2.5 Flash Lite',
@@ -272,7 +315,8 @@ enum KnownGeminiModel {
     interactions: false,
   ),
 
-  // Shut down on Nov 17 2026.
+  // Deprecated; shutdown date Dec 18 2026 (deprecations page, Nov 30 2026).
+  // Still answered on Nov 30 2026. Remove once the server returns 404.
   gemini25FlashPreviewTts(
     'gemini-2.5-flash-preview-tts',
     'Gemini 2.5 Flash Preview TTS',
@@ -301,15 +345,6 @@ enum KnownGeminiModel {
   gemini35Flash(
     'gemini-3.5-flash',
     'Gemini 3.5 Flash',
-    stage: .deprecated,
-    interactions: false,
-  ),
-
-  // Deprecated (no shutdown date yet); replaced by gemini-nano-banana-2.1.
-  gemini31FlashImage(
-    'gemini-3.1-flash-image',
-    'Gemini 3.1 Flash Image',
-    family: .image,
     stage: .deprecated,
     interactions: false,
   );

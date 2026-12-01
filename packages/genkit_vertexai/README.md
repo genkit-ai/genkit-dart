@@ -191,13 +191,13 @@ final response = await ai.generate(
 
 ### Video generation (Gemini Omni)
 
-`gemini-omni-1.1-flash-preview` and `gemini-omni-flash-preview` generate
-short videos with audio. `ai.generate()` returns the video directly, as an
-inline MP4:
+`gemini-omni-1.2-flash` (and the older `gemini-omni-1.1-flash-preview` and
+`gemini-omni-flash-preview`) generate short videos with audio.
+`ai.generate()` returns the video directly, as an inline MP4:
 
 ```dart
 final response = await ai.generate(
-  model: vertexAI.geminiVideo('gemini-omni-1.1-flash-preview'),
+  model: vertexAI.geminiVideo('gemini-omni-1.2-flash'),
   prompt: 'A paper boat floating down a rain-filled gutter.',
   config: GeminiVideoOptions(
     videoFormat: GeminiVideoFormat(aspectRatio: '9:16', resolution: '720p'),

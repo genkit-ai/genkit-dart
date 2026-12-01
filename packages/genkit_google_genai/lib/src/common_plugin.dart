@@ -47,6 +47,10 @@ final commonTtsModelInfo = ModelInfo(supports: geminiTtsSupports);
 /// Fallback metadata for an un-curated video model name (`gemini-omni-*`).
 final commonVideoModelInfo = ModelInfo(supports: geminiVideoSupports);
 
+/// Fallback metadata for an un-curated speech-to-text model name
+/// (`gemini-*-transcribe*`).
+final commonTranscribeModelInfo = ModelInfo(supports: geminiTranscribeSupports);
+
 abstract class CommonGoogleGenPlugin extends GenkitPlugin {
   Future<GenerativeLanguageBaseClient> getApiClient([String? requestApiKey]);
 
@@ -82,6 +86,7 @@ abstract class CommonGoogleGenPlugin extends GenkitPlugin {
       knownModels[modelName] ??
       switch (GeminiModelFamily.of(modelName)) {
         .tts => commonTtsModelInfo,
+        .transcribe => commonTranscribeModelInfo,
         .video => commonVideoModelInfo,
         .text || .image => commonModelInfo,
       };
@@ -302,6 +307,10 @@ abstract class CommonGoogleGenPlugin extends GenkitPlugin {
         }
         if (videoOptions.videoConfig != null) {
           warnDroppedConfigField(modelName, 'videoConfig');
+        }
+        if (GeminiTranscribeOptions.$schema.parse(config).transcriptionConfig !=
+            null) {
+          warnDroppedConfigField(modelName, 'transcriptionConfig');
         }
 
         // There's no stored conversation to continue on generateContent.

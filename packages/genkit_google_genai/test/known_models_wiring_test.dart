@@ -140,7 +140,7 @@ void main() {
       final info = (discovered.single.metadata['model'] as Map)
           .cast<String, dynamic>();
       expect(info['label'], 'Gemini 2.5 Pro');
-      expect(info['stage'], 'legacy');
+      expect(info['stage'], 'deprecated');
     });
 
     test('gives a discovered un-curated -tts model the TTS profile', () async {
@@ -419,7 +419,7 @@ void main() {
           GeminiImageOptions.$schema,
         ),
         (
-          googleAI.geminiVideo('gemini-omni-1.1-flash'),
+          googleAI.geminiVideo('gemini-omni-1.2-flash'),
           GeminiVideoOptions.$schema,
         ),
         (googleAI.lyria('lyria-3.5'), LyriaOptions.$schema),
@@ -433,7 +433,7 @@ void main() {
       }
       expect(refs.map((r) => r.$1.name), [
         'googleai/gemini-nano-banana-2.1',
-        'googleai/gemini-omni-1.1-flash',
+        'googleai/gemini-omni-1.2-flash',
         'googleai/lyria-3.5',
         'googleai/antigravity-preview-09-2026',
       ]);
@@ -445,7 +445,7 @@ void main() {
         googleAI.gemini('gemini-3.8-flash'),
         googleAI.geminiTts('gemini-3.8-flash-tts'),
         googleAI.geminiImage('gemini-nano-banana-2.1'),
-        googleAI.geminiVideo('gemini-omni-1.1-flash'),
+        googleAI.geminiVideo('gemini-omni-1.2-flash'),
         googleAI.lyria('lyria-3.5'),
         googleAI.antigravity('antigravity-preview-09-2026'),
       ];

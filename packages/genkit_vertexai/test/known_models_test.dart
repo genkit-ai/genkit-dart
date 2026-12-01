@@ -88,11 +88,16 @@ void main() {
   });
 
   group('vertexAiKnownModels', () {
-    test('curates every Gemini family, not Gemma', () {
+    test('curates every Gemini family it serves, not Gemma', () {
       expect(vertexAiKnownModels.keys, everyElement(startsWith('gemini-')));
-      expect({
-        for (final id in vertexAiKnownModels.keys) GeminiModelFamily.of(id),
-      }, GeminiModelFamily.values.toSet());
+      // No transcribe model on the platform yet (gemini-3.5-transcribe is
+      // Gemini API only, as in JS).
+      expect(
+        {for (final id in vertexAiKnownModels.keys) GeminiModelFamily.of(id)},
+        GeminiModelFamily.values.toSet().difference({
+          GeminiModelFamily.transcribe,
+        }),
+      );
     });
 
     test('keeps its own list, independent of the Gemini API catalog', () {
@@ -100,6 +105,11 @@ void main() {
       // lists change separately: models come and go differently on the two
       // endpoints.
       expect(vertexAiKnownModels.keys, {
+        'gemini-4-carbon',
+        'gemini-4-carbon-cyber-permissive',
+        'gemini-4-neon',
+        'gemini-4-neon-cyber-permissive',
+        'gemini-4-hydrogen',
         'gemini-4-argon',
         'gemini-4-argon-cyber-permissive',
         'gemini-3.8-flash',
@@ -118,6 +128,7 @@ void main() {
         'gemini-2.5-flash-image',
         'gemini-3.8-flash-tts',
         'gemini-3.8-flash-lite-tts',
+        'gemini-omni-1.2-flash',
         'gemini-omni-1.1-flash-preview',
         'gemini-omni-flash-preview',
         'gemini-2.5-pro',
@@ -142,11 +153,9 @@ void main() {
 
     test('does not take googleAI stages', () {
       // Hidden on googleAI (deprecated), stable here.
-      for (final id in ['gemini-3.5-flash', 'gemini-3.1-flash-image']) {
-        expect(vertexAiKnownModels[id]?.stage, 'stable', reason: id);
-      }
+      expect(vertexAiKnownModels['gemini-3.5-flash']?.stage, 'stable');
       // legacy on googleAI, deprecated here.
-      expect(vertexAiKnownModels['gemini-2.5-pro']?.stage, 'deprecated');
+      expect(vertexAiKnownModels['gemini-2.5-flash-lite']?.stage, 'deprecated');
     });
 
     test('gives Nano Banana 2.1 the full image profile (unlike googleAI)', () {

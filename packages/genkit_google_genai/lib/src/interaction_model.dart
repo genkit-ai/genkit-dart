@@ -315,6 +315,9 @@ CreateInteractionRequest _withGenerationConfig(
   final imageConfig = GeminiImageOptions.$schema.parse(config).imageConfig;
   final audioFormat = GeminiTtsOptions.$schema.parse(config).audioFormat;
   final videoOptions = GeminiVideoOptions.$schema.parse(config);
+  final transcriptionConfig = GeminiTranscribeOptions.$schema
+      .parse(config)
+      .transcriptionConfig;
 
   // vertexAI-only options (the Gemini API has no such fields).
   warnDroppedVertexOptions(plugin, modelName, req.config);
@@ -337,6 +340,7 @@ CreateInteractionRequest _withGenerationConfig(
     'speechConfig': ?options.speechConfig?.toJson(),
     'thinkingConfig': ?options.thinkingConfig?.toJson(),
     'videoConfig': ?videoOptions.videoConfig?.toJson(),
+    'transcriptionConfig': ?transcriptionConfig?.toJson(),
   }, drop);
 
   final toolChoice = toInteractionToolChoice(
@@ -407,7 +411,7 @@ CreateInteractionRequest _withGenerationConfig(
             .tts when plugin.defaultsTtsToAudio => ['AUDIO'],
             .image => ['TEXT', 'IMAGE'],
             // Video models return video by default (JS sends nothing).
-            .tts || .text || .video => null,
+            .tts || .text || .video || .transcribe => null,
           },
     imageConfig: imageConfig?.toJson(),
     audioFormat: sendAudioFormat ? audioFormat?.toJson() : null,
