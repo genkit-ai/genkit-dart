@@ -40,7 +40,7 @@ Future<ModelResponse> _streamed(List<Map<String, dynamic>> events) async {
   });
   final plugin = AnthropicPluginImpl(apiKey: 'test-key', httpClient: client);
   addTearDown(plugin.close);
-  final action = plugin.resolve(.model, 'claude-sonnet-4-5') as Model;
+  final action = plugin.resolve(.model, 'claude-opus-4-5') as Model;
 
   return await action(
     ModelRequest(
@@ -61,7 +61,7 @@ Map<String, dynamic> _start() => {
     'id': 'msg_1',
     'type': 'message',
     'role': 'assistant',
-    'model': 'claude-sonnet-4-5',
+    'model': 'claude-opus-4-5',
     'content': <dynamic>[],
     'stop_reason': null,
     'stop_sequence': null,

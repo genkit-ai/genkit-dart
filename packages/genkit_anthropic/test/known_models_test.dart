@@ -63,7 +63,7 @@ void main() {
         expect(action, isNotNull);
         final info = modelInfoOf(action!);
         expect(info['label'], model.label);
-        expect(info['stage'], 'stable');
+        expect(info['stage'], model.stage.wireName);
         expect(
           (info['supports'] as Map).cast<String, dynamic>(),
           model.info.supports,
@@ -183,11 +183,11 @@ void main() {
   });
 
   group('KnownClaudeModel', () {
-    test('info carries the label, stable stage and supports', () {
+    test('info carries the label, stage and supports', () {
       for (final model in KnownClaudeModel.values) {
         final info = model.info;
         expect(info.label, model.label);
-        expect(info.stage, 'stable');
+        expect(info.stage, model.stage.wireName);
         expect(info.supports, {
           'multiturn': true,
           'media': true,
@@ -197,6 +197,29 @@ void main() {
           'output': ['text', 'json'],
           'constrained': true,
         });
+      }
+    });
+
+    test('every curated model is currently stable', () {
+      // Retired models are removed, not staged; update this when Anthropic
+      // next announces a deprecation.
+      for (final model in KnownClaudeModel.values) {
+        expect(model.stage, ClaudeModelStage.stable, reason: model.id);
+        expect(model.info.stage, 'stable', reason: model.id);
+      }
+    });
+
+    test('only the Claude 4.5 models default to manual thinking', () {
+      // Every model since the 4.6 generation rejects or deprecates
+      // `enabled` + `budget_tokens`, so they default to adaptive.
+      for (final model in KnownClaudeModel.values) {
+        expect(
+          model.defaultThinkingMode,
+          model.id.endsWith('-4-5')
+              ? ClaudeThinkingMode.enabled
+              : ClaudeThinkingMode.adaptive,
+          reason: model.id,
+        );
       }
     });
 
@@ -212,7 +235,7 @@ void main() {
       // `output_config.format` is served on stable as well as beta.
       for (final version in [null, 'stable', 'beta']) {
         final plugin = AnthropicPluginImpl(apiKey: 'k', apiVersion: version);
-        for (final name in ['claude-sonnet-4-5', 'claude-future-model']) {
+        for (final name in ['claude-opus-4-5', 'claude-future-model']) {
           expect(
             plugin.modelInfoFor(name).supports!['constrained'],
             isTrue,
@@ -232,15 +255,19 @@ void main() {
       expect(
         AnthropicPluginImpl(apiKey: 'k').knownModelIds,
         unorderedEquals([
+          'claude-fable-5-2',
+          'claude-fable-5-1',
           'claude-fable-5',
+          'claude-opus-5-5',
           'claude-opus-5',
           'claude-opus-4-8',
           'claude-opus-4-7',
           'claude-opus-4-6',
           'claude-opus-4-5',
+          'claude-sonnet-5-5',
           'claude-sonnet-5',
           'claude-sonnet-4-6',
-          'claude-sonnet-4-5',
+          'claude-haiku-5-5',
           'claude-haiku-4-5',
         ]),
       );

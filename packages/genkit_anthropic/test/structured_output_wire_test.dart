@@ -42,7 +42,7 @@ void main() {
 
     test('a capable model sends a native json_schema format', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
       );
 
@@ -55,7 +55,7 @@ void main() {
 
     test('normalization strips \$schema and closes nested objects', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
       );
 
@@ -70,7 +70,7 @@ void main() {
 
     test('native structured output composes with manual thinking', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
         thinking: AnthropicThinkingConfig(type: 'enabled', budgetTokens: 1024),
       );
@@ -94,7 +94,7 @@ void main() {
 
     test('a dated snapshot of a capable model still goes native', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-opus-4-5-20251101',
         outputSchema: schema,
       );
       expect((body['output_config'] as Map)['format'], isNotNull);
@@ -103,7 +103,7 @@ void main() {
 
     test('normalization recurses through schema lists', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -145,7 +145,7 @@ void main() {
       // rejects `$ref` alongside `type`/`additionalProperties`, so neither may
       // be added to the root - only to the definitions it points at.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': '#/\$defs/Person',
           r'$defs': {
@@ -171,7 +171,7 @@ void main() {
 
     test('an untyped object schema is inferred and closed', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'properties': {
             'name': {'type': 'string'},
@@ -201,7 +201,7 @@ void main() {
       // Inferring here would recreate the sibling-constraint 400 that the
       // $ref guard exists to prevent.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': '#/\$defs/Person',
           'properties': {
@@ -221,7 +221,7 @@ void main() {
 
     test('a \$ref root passes through without sibling constraints', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': '#/\$defs/Person',
           r'$defs': {
@@ -244,7 +244,7 @@ void main() {
       //   400 For 'object' type, 'additionalProperties' must be explicitly
       //   set to false
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -270,7 +270,7 @@ void main() {
       // treated as a schema node: it gained `type: object` and a closed
       // marker as though the field names were keywords.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -294,7 +294,7 @@ void main() {
 
     test('a \$defs map is not treated as a schema node', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': '#/\$defs/Person',
           r'$defs': {
@@ -321,7 +321,7 @@ void main() {
       // maximum, minimum are not supported". Genkit's generator emits these
       // from @IntegerField(minimum:), so ordinary annotated types hit it.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -353,7 +353,7 @@ void main() {
       // `{}` - the value dropped, silently. The schema goes in the prompt
       // instead, where the map survives.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -373,7 +373,7 @@ void main() {
       // `additionalProperties: false` is what the validator wants, so a schema
       // that already says it is expressible as it stands.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'additionalProperties': false,
@@ -393,7 +393,7 @@ void main() {
       // with the same branches is accepted, and `SchemanticType.nullable()`
       // emits `oneOf`, so an optional field would otherwise 400.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -423,7 +423,7 @@ void main() {
       // JSON value is not supported. Please specify a concrete type." The
       // request still goes out, with the shape in the system prompt.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -440,7 +440,7 @@ void main() {
 
     test('an empty schema nested in a list keyword is found too', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -461,7 +461,7 @@ void main() {
       // `class Node { List<Node> children; }` compiles to a `$defs` entry that
       // refers to itself, and Anthropic does not support recursive schemas.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': r'#/$defs/Node',
           r'$defs': {
@@ -486,7 +486,7 @@ void main() {
 
     test('recursion through another definition is found too', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': r'#/$defs/A',
           r'$defs': {
@@ -514,7 +514,7 @@ void main() {
       // wide, not a cycle. Reading it as one would send an expressible schema
       // to the prompt instead of constraining it.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -535,7 +535,7 @@ void main() {
 
     test('a \$ref inside enum or const data is not a reference', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -568,7 +568,7 @@ void main() {
       // `#/$defs/a~1b` names the definition `a/b`: `~1` is an escaped slash,
       // so the key has to be escaped back before the two are compared.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           r'$ref': r'#/$defs/a~1b',
           r'$defs': {
@@ -590,7 +590,7 @@ void main() {
       // Reused, not recursive: `$defs/Pet` is reachable twice but never from
       // itself.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: {
           'type': 'object',
           'properties': {
@@ -613,7 +613,7 @@ void main() {
 
     test('the prompt fallback keeps the caller\'s own system prompt', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         messages: [
           Message(
             role: Role.system,
@@ -637,7 +637,7 @@ void main() {
 
     test('an ordinary schema still goes native', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
       );
 
@@ -649,7 +649,7 @@ void main() {
       // `constrained: false` is the caller opting out of the mechanism, not
       // asking for a different one - and `output_config.format` binds.
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
         constrained: false,
       );
@@ -690,7 +690,7 @@ void main() {
 
     test('effort and a native format ride in the same output_config', () async {
       final body = await requestOnTheWire(
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-4-5',
         outputSchema: schema,
         outputConfig: AnthropicOutputConfig(effort: 'low'),
       );
@@ -704,7 +704,7 @@ void main() {
       // Anthropic rejects a choice with nothing to choose from - "tool_choice.
       // any may only be specified while providing tools" - and a native
       // output schema adds no tool for one to refer to.
-      for (final model in ['claude-sonnet-4-5', 'claude-future-model']) {
+      for (final model in ['claude-opus-4-5', 'claude-future-model']) {
         final body = await requestOnTheWire(
           model: model,
           apiVersion: 'beta',
