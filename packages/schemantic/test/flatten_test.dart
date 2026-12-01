@@ -197,11 +197,12 @@ void main() {
       });
     });
 
-    test('leaves a non-local ref alone', () {
+    test('leaves non-pointer refs alone', () {
       final schema = <String, Object?>{
         'type': 'object',
         'properties': {
-          'p': {r'$ref': 'https://example.com/schemas/p.json'},
+          'remote': {r'$ref': 'https://example.com/schemas/p.json'},
+          'anchor': {r'$ref': '#node'},
         },
       };
 
@@ -213,7 +214,6 @@ void main() {
         r'#/$defs/Missing',
         r'#/$defs/T/properties',
         '#/properties/list/prefixItems/9',
-        '#anchor',
         '#/%zz',
       ]) {
         final schema = <String, Object?>{
@@ -315,6 +315,17 @@ void main() {
             'type': 'array',
             'items': {r'$ref': r'#/$defs/Nodes'},
           },
+        },
+      };
+
+      expect(schema.flattenOrPromoteRoot(), schema);
+    });
+
+    test('leaves root recursion as it is', () {
+      final schema = <String, Object?>{
+        'type': 'object',
+        'properties': {
+          'next': {r'$ref': '#'},
         },
       };
 

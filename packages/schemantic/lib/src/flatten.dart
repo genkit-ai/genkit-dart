@@ -15,9 +15,10 @@
 extension SchemaFlatten on Map<String, Object?> {
   /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
   ///
-  /// A local `$ref` (one starting with `#`) is resolved as a JSON Pointer from
+  /// A local `$ref` that is a JSON Pointer (`#` or `#/...`) is resolved from
   /// the root of this schema, so it may point into `$defs`, `definitions`, or
-  /// any other part of the schema. Other `$ref`s are left as they are.
+  /// any other part of the schema. Other `$ref`s, such as anchors (`#name`)
+  /// and refs to other documents, are left as they are.
   ///
   /// Throws [RecursiveSchemaException] if recursive references are detected,
   /// and [FormatException] if a local `$ref` does not resolve to a schema.
@@ -57,7 +58,9 @@ Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
   ) {
     if (s.containsKey('\$ref')) {
       final ref = s['\$ref'] as String;
-      if (!ref.startsWith('#')) return s;
+      // Only a JSON Pointer can be resolved here; a ref to another document
+      // or to an anchor (`#name`) is left as it is.
+      if (!ref.startsWith('#') || (ref.length > 1 && ref[1] != '/')) return s;
       if (visitedRefs.contains(ref)) {
         throw RecursiveSchemaException('Circular reference detected: $ref');
       }
