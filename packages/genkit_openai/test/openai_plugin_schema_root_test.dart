@@ -151,6 +151,36 @@ void main() {
       });
     });
 
+    test(r'keeps $defs and definitions at the root', () {
+      const defs = {
+        'Node': {
+          'type': 'object',
+          'properties': {
+            'next': {r'$ref': r'#/$defs/Node'},
+          },
+        },
+      };
+      const schema = {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/Node'},
+        r'$defs': defs,
+        'definitions': defs,
+      };
+      expect(wrapSchemaRoot(schema), {
+        r'$defs': defs,
+        'definitions': defs,
+        'type': 'object',
+        'properties': {
+          'value': {
+            'type': 'array',
+            'items': {r'$ref': r'#/$defs/Node'},
+          },
+        },
+        'required': ['value'],
+        'additionalProperties': false,
+      });
+    });
+
     test(r'keeps $schema at the root', () {
       const schema = {
         r'$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -653,5 +683,86 @@ void main() {
       {'name': 'a'},
     ]);
     await ai.shutdown();
+  });
+
+  group('openAI() with a recursive schema', () {
+    // `class Node { String name; List<Node> children; }`: the definition
+    // refers to itself, so it cannot be inlined.
+    const node = {
+      'type': 'object',
+      'properties': {
+        'name': {'type': 'string'},
+        'children': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Node'},
+        },
+      },
+    };
+    const tree = '{"name":"a","children":[{"name":"b","children":[]}]}';
+
+    test('promotes an object root and sends the definitions', () async {
+      final captured = <Map<String, dynamic>>[];
+      final ai = Genkit(
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: _client(captured, content: tree),
+          ),
+        ],
+      );
+
+      final response = await ai.generate(
+        model: openAI.model('gpt-4o'),
+        prompt: 'A tree.',
+        outputSchema: _raw({
+          r'$ref': r'#/$defs/Node',
+          r'$defs': {'Node': node},
+        }),
+        outputFormat: 'json',
+      );
+
+      expect(_sentSchema(captured.single), {
+        ...node,
+        r'$defs': {'Node': node},
+      });
+      expect(response.output, jsonDecode(tree));
+      await ai.shutdown();
+    });
+
+    test('wraps a list root and keeps the definitions beside it', () async {
+      final captured = <Map<String, dynamic>>[];
+      final ai = Genkit(
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: _client(captured, content: '{"value":[$tree]}'),
+          ),
+        ],
+      );
+      const list = {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/Node'},
+      };
+
+      final response = await ai.generate(
+        model: openAI.model('gpt-4o'),
+        prompt: 'A forest.',
+        outputSchema: _raw({
+          ...list,
+          r'$defs': {'Node': node},
+        }),
+        outputFormat: 'json',
+      );
+
+      expect(_sentSchema(captured.single), {
+        r'$defs': {'Node': node},
+        'type': 'object',
+        'properties': {'value': list},
+        'required': ['value'],
+        'additionalProperties': false,
+      });
+      expect(response.output, [jsonDecode(tree)]);
+      await ai.shutdown();
+    });
   });
 }

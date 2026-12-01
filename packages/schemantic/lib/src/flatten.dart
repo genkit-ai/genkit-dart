@@ -15,53 +15,54 @@
 extension SchemaFlatten on Map<String, Object?> {
   /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
   ///
-  /// Throws [FormatException] if recursive references are detected.
+  /// A local `$ref` (one starting with `#`) is resolved as a JSON Pointer from
+  /// the root of this schema, so it may point into `$defs`, `definitions`, or
+  /// any other part of the schema. Other `$ref`s are left as they are.
+  ///
+  /// Throws [RecursiveSchemaException] if recursive references are detected,
+  /// and [FormatException] if a local `$ref` does not resolve to a schema.
   Map<String, Object?> flatten() => _flatten(this);
+
+  /// [flatten], except that a recursive schema, which cannot be inlined,
+  /// comes back with its `$ref`s and definitions kept.
+  ///
+  /// When such a schema's root is a `$ref` to an object definition, that
+  /// definition is promoted to the root, since many APIs need `type: object`
+  /// there. The recursive `$ref`s still resolve against the definitions that
+  /// stay beside it.
+  ///
+  /// Throws [FormatException] if a local `$ref` does not resolve to a schema.
+  Map<String, Object?> flattenOrPromoteRoot() {
+    try {
+      return flatten();
+    } on RecursiveSchemaException {
+      return _withRootDefPromoted(this);
+    }
+  }
+}
+
+/// Thrown by [SchemaFlatten.flatten] for a schema whose `$ref`s recurse,
+/// which cannot be inlined.
+final class RecursiveSchemaException extends FormatException {
+  const RecursiveSchemaException(super.message);
 }
 
 /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
 ///
-/// Throws [FormatException] if recursive references are detected.
+/// Throws [RecursiveSchemaException] if recursive references are detected.
 Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
-  // 1. Identify definitions
-  final defs = <String, Map<String, dynamic>>{};
-  // Check for both $defs (modern) and definitions (legacy)
-  for (final key in const ['\$defs', 'definitions']) {
-    if (schema.containsKey(key)) {
-      final rawDefs = schema[key];
-      if (rawDefs is Map) {
-        rawDefs.forEach((k, v) {
-          if (k is String && v is Map<String, dynamic>) {
-            defs[k] = v;
-          }
-        });
-      }
-    }
-  }
-
-  // 2. Recursive flatten with cycle detection
   Map<String, dynamic> resolve(
     Map<String, dynamic> s,
     Set<String> visitedRefs,
   ) {
     if (s.containsKey('\$ref')) {
       final ref = s['\$ref'] as String;
+      if (!ref.startsWith('#')) return s;
       if (visitedRefs.contains(ref)) {
-        throw FormatException('Circular reference detected: $ref');
+        throw RecursiveSchemaException('Circular reference detected: $ref');
       }
 
-      // Parse ref (assuming local ref #/$defs/Name or #/definitions/Name)
-      final parts = ref.split('/');
-      if (parts.length < 3 || parts[0] != '#') {
-        return s;
-      }
-
-      final defName = parts.last;
-      final definition = defs[defName];
-      if (definition == null) {
-        throw FormatException('Reference not found: $ref');
-      }
-
+      final definition = _resolvePointer(schema, ref);
       final newVisited = Set<String>.from(visitedRefs)..add(ref);
       final resolved = resolve(definition, newVisited);
 
@@ -111,6 +112,67 @@ Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
   }
 
   return resolve(schema, {});
+}
+
+/// The schema the local [ref] points to in [root], read as a JSON Pointer
+/// (RFC 6901) in a URI fragment.
+///
+/// Throws [FormatException] if it points to nothing, or to something other
+/// than an object schema.
+Map<String, dynamic> _resolvePointer(Map<String, dynamic> root, String ref) {
+  Never notFound() => throw FormatException('Reference not found: $ref');
+
+  final String pointer;
+  try {
+    pointer = Uri.decodeComponent(ref.substring(1));
+    // `Uri.decodeComponent` reports a malformed `%` escape only as an
+    // ArgumentError.
+    // ignore: avoid_catching_errors
+  } on ArgumentError {
+    notFound();
+  }
+  if (pointer.isNotEmpty && !pointer.startsWith('/')) notFound();
+
+  Object? node = root;
+  if (pointer.isNotEmpty) {
+    for (final raw in pointer.substring(1).split('/')) {
+      final token = raw.replaceAll('~1', '/').replaceAll('~0', '~');
+      node = switch (node) {
+        Map() when node.containsKey(token) => node[token],
+        List() => switch (int.tryParse(token)) {
+          final i? when i >= 0 && i < node.length => node[i],
+          _ => notFound(),
+        },
+        _ => notFound(),
+      };
+    }
+  }
+  if (node is! Map) notFound();
+  return node.cast<String, dynamic>();
+}
+
+/// [schema] with its root `$ref` replaced by the definition it names, when
+/// that definition is an object schema; [schema] unchanged otherwise.
+///
+/// Keywords beside the root `$ref`, among them the definitions, are kept and
+/// win where they overlap.
+Map<String, Object?> _withRootDefPromoted(Map<String, Object?> schema) {
+  final ref = schema['\$ref'];
+  if (ref is! String || !ref.startsWith('#')) return schema;
+
+  final Map<String, dynamic> root;
+  try {
+    root = _resolvePointer(schema, ref);
+  } on FormatException {
+    return schema;
+  }
+  if (root.containsKey('\$ref') || root['type'] != 'object') return schema;
+
+  return {
+    ...root,
+    for (final entry in schema.entries)
+      if (entry.key != '\$ref') entry.key: entry.value,
+  };
 }
 
 /// Keywords whose value is a map from author-chosen names to subschemas.

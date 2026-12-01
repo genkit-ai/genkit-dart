@@ -728,6 +728,33 @@ void main() {
       final schema = custom.tool.inputSchema.toJson();
       expect(schema['type'], 'object');
     });
+
+    test('promotes a recursive root definition and keeps its \$defs', () {
+      const node = {
+        'type': 'object',
+        'properties': {
+          'name': {'type': 'string'},
+          'children': {
+            'type': 'array',
+            'items': {r'$ref': r'#/$defs/Node'},
+          },
+        },
+      };
+      final tool = ToolDefinition(
+        name: 'walkTree',
+        description: 'Walks a tree of nodes',
+        inputSchema: {
+          r'$ref': r'#/$defs/Node',
+          r'$defs': {'Node': node},
+        },
+      );
+      final custom = toAnthropicTool(tool) as sdk.CustomToolDefinition;
+      final schema = custom.tool.inputSchema.toJson();
+      expect(schema['type'], 'object');
+      expect(schema['properties'], node['properties']);
+      expect(schema[r'$defs'], {'Node': node});
+      expect(schema.containsKey(r'$ref'), isFalse);
+    });
   });
 
   group('convertSystemMessage', () {

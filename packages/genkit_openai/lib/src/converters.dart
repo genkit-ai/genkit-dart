@@ -333,40 +333,14 @@ abstract final class GenkitConverter {
     final schema = tool.inputSchema;
     if (schema == null) return null;
     try {
-      return schema.flatten().cast<String, dynamic>();
+      return schema.flattenOrPromoteRoot().cast<String, dynamic>();
     } on FormatException catch (e) {
       _logger.fine(
-        'Tool "${tool.name}" has a self-referential input schema, so its root '
-        'definition is promoted and the \$defs sent alongside: $e',
+        'Tool "${tool.name}" has an input schema whose \$refs do not resolve, '
+        'so it is sent as authored: $e',
       );
-      return _withRootDefPromoted(schema);
-    }
-  }
-
-  /// [schema] with its root `$ref` replaced by the definition it names.
-  ///
-  /// Internal `$ref`s are left as they are; they resolve against the
-  /// definitions travelling with them. Returns [schema] unchanged when the
-  /// definition is itself a `$ref` or is not an object.
-  static Map<String, dynamic> _withRootDefPromoted(
-    Map<String, dynamic> schema,
-  ) {
-    final ref = schema[r'$ref'];
-    if (ref is! String) return schema;
-
-    final defsKey = schema.containsKey(r'$defs') ? r'$defs' : 'definitions';
-    final defs = schema[defsKey];
-    if (defs is! Map) return schema;
-
-    final root = defs[ref.split('/').last];
-    if (root is! Map) return schema;
-
-    final promoted = root.cast<String, dynamic>();
-    if (promoted.containsKey(r'$ref') || promoted['type'] != 'object') {
       return schema;
     }
-
-    return {...promoted, defsKey: defs.cast<String, dynamic>()};
   }
 
   /// Convert OpenAI assistant message to Genkit format.
