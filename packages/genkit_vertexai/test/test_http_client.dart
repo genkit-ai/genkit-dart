@@ -83,6 +83,14 @@ class MockHttpClient extends http.BaseClient {
       lastBody = requestBody;
       requestBodies.add(requestBody!);
     }
+    if (request.url.host == 'metadata.google.internal' &&
+        request.url.path.endsWith('/universe/universe-domain')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('googleapis.com')),
+        200,
+        headers: {'content-type': 'text/plain'},
+      );
+    }
     if (request.url.host == 'metadata.google.internal' ||
         request.url.host == 'oauth2.googleapis.com') {
       return http.StreamedResponse(
