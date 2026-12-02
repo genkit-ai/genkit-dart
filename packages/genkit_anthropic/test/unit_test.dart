@@ -755,6 +755,23 @@ void main() {
       expect(schema[r'$defs'], {'Node': node});
       expect(schema.containsKey(r'$ref'), isFalse);
     });
+
+    test('sends a schema whose \$refs do not resolve as authored', () {
+      const inputSchema = {
+        'type': 'object',
+        'properties': {
+          'item': {r'$ref': r'#/$defs/Missing'},
+        },
+      };
+      final tool = ToolDefinition(
+        name: 'mcpTool',
+        description: 'A tool with an unresolved ref',
+        inputSchema: inputSchema,
+      );
+      final custom = toAnthropicTool(tool) as sdk.CustomToolDefinition;
+      final schema = custom.tool.inputSchema.toJson();
+      expect(schema['properties'], inputSchema['properties']);
+    });
   });
 
   group('convertSystemMessage', () {

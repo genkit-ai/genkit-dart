@@ -22,6 +22,9 @@ extension SchemaFlatten on Map<String, Object?> {
   ///
   /// Throws [RecursiveSchemaException] if recursive references are detected,
   /// and [FormatException] if a local `$ref` does not resolve to a schema.
+  /// Flattening stops at the first of these it reaches, so a recursive schema
+  /// may throw [RecursiveSchemaException] before an unresolved `$ref` is
+  /// found.
   Map<String, Object?> flatten() => _flatten(this);
 
   /// [flatten], except that a recursive schema, which cannot be inlined,
@@ -32,7 +35,9 @@ extension SchemaFlatten on Map<String, Object?> {
   /// there. The recursive `$ref`s still resolve against the definitions that
   /// stay beside it.
   ///
-  /// Throws [FormatException] if a local `$ref` does not resolve to a schema.
+  /// Throws [FormatException] if a local `$ref` does not resolve to a schema,
+  /// unless a recursive `$ref` is reached first, in which case the schema
+  /// comes back with the unresolved `$ref` in place.
   Map<String, Object?> flattenOrPromoteRoot() {
     try {
       return flatten();
