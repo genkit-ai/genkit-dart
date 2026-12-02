@@ -422,6 +422,10 @@ void main() {
           googleAI.geminiVideo('gemini-omni-1.2-flash'),
           GeminiVideoOptions.$schema,
         ),
+        (
+          googleAI.geminiTranscribe('gemini-3.5-transcribe'),
+          GeminiTranscribeOptions.$schema,
+        ),
         (googleAI.lyria('lyria-3.5'), LyriaOptions.$schema),
         (
           googleAI.antigravity('antigravity-preview-09-2026'),
@@ -434,6 +438,7 @@ void main() {
       expect(refs.map((r) => r.$1.name), [
         'googleai/gemini-nano-banana-2.1',
         'googleai/gemini-omni-1.2-flash',
+        'googleai/gemini-3.5-transcribe',
         'googleai/lyria-3.5',
         'googleai/antigravity-preview-09-2026',
       ]);
@@ -446,6 +451,7 @@ void main() {
         googleAI.geminiTts('gemini-3.8-flash-tts'),
         googleAI.geminiImage('gemini-nano-banana-2.1'),
         googleAI.geminiVideo('gemini-omni-1.2-flash'),
+        googleAI.geminiTranscribe('gemini-3.5-transcribe'),
         googleAI.lyria('lyria-3.5'),
         googleAI.antigravity('antigravity-preview-09-2026'),
       ];
