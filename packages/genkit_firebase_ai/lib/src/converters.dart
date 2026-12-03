@@ -20,7 +20,6 @@ import 'dart:typed_data';
 import 'package:firebase_ai/firebase_ai.dart' as fai;
 import 'package:genkit/plugin.dart';
 import 'package:logging/logging.dart';
-import 'package:schemantic/schemantic.dart';
 
 import '../genkit_firebase_ai.dart';
 import 'finish_reason.dart';
@@ -77,6 +76,42 @@ String _dataUriMimeType(UriData data) => [
   for (final MapEntry(:key, :value) in data.parameters.entries) '$key=$value',
 ].join(';');
 
+/// [value] as a string, for the part metadata field at `metadata.[path]`.
+///
+/// Throws a [GenkitException] with [StatusCode.invalidArgument] when it is
+/// set to something other than a string.
+String? _metadataString(Object? value, String path) => switch (value) {
+  null => null,
+  final String s => s,
+  final other => throw GenkitException(
+    'metadata.$path must be a string, not $other.',
+    status: StatusCode.invalidArgument,
+  ),
+};
+
+/// Reads a text part's `metadata['speechMetadata']`, which names the speaker
+/// (from `speakerVoiceConfigs`) of the part in a multi-speaker TTS request,
+/// and optionally a `style`.
+///
+/// Returns null when there is nothing to send. Throws a [GenkitException] with
+/// [StatusCode.invalidArgument] for a value that is not a map of strings.
+Map<String, String>? _toSpeechMetadata(Object? value) {
+  if (value == null) return null;
+  if (value is! Map) {
+    throw GenkitException(
+      'metadata.speechMetadata must be a map, not $value.',
+      status: StatusCode.invalidArgument,
+    );
+  }
+  final result = <String, String>{};
+  for (final key in const ['speaker', 'style']) {
+    final v = _metadataString(value[key], 'speechMetadata.$key');
+    if (v != null) result[key] = v;
+  }
+  // Nothing to send, so the part goes out as a plain text part.
+  return result.isEmpty ? null : result;
+}
+
 fai.Part toGeminiPart(Part p) {
   final isThought = p.metadata?['isThought'] == true;
   final thoughtSignature = p.metadata?['thoughtSignature'] as String?;
@@ -97,6 +132,17 @@ fai.Part toGeminiPart(Part p) {
     }
   }
   if (p.isText) {
+    final speechMetadata = _toSpeechMetadata(p.metadata?['speechMetadata']);
+    if (speechMetadata != null) {
+      // firebase_ai has a typed SpeechMetadata only from 5.1.0, so send the
+      // part as raw JSON to keep the 3.15.0 floor.
+      return fai.UnknownPart({
+        'text': p.text!,
+        'speechMetadata': speechMetadata,
+        if (isThought) 'thought': true,
+        'thoughtSignature': ?thoughtSignature,
+      });
+    }
     try {
       return fai.TextPart.forTest(
         p.text!,
@@ -110,14 +156,7 @@ fai.Part toGeminiPart(Part p) {
   if (p.isMedia) {
     final media = p.media!;
     final mediaResolution = _toMediaResolution(
-      switch (p.metadata?['mediaResolution']) {
-        null => null,
-        final String value => value,
-        final other => throw GenkitException(
-          'metadata.mediaResolution must be a string, not $other.',
-          status: StatusCode.invalidArgument,
-        ),
-      },
+      _metadataString(p.metadata?['mediaResolution'], 'mediaResolution'),
       perPart: true,
     );
     if (media.url.startsWith('data:')) {
@@ -508,61 +547,6 @@ final class _JsonSchemaFunctionDeclaration extends fai.FunctionDeclaration {
   };
 }
 
-fai.Schema toGeminiSchema(Map<String, dynamic> json) =>
-    _toGeminiSchemaInternal(json.flatten());
-
-fai.Schema _toGeminiSchemaInternal(Map<String, dynamic> json) {
-  final type = json['type']; // dynamic
-  final description = json['description'] as String?;
-  final nullable = json['nullable'] as bool? ?? false;
-  // TODO: Handle enum
-
-  // Simple type handling
-  String? typeStr;
-  if (type is String) {
-    typeStr = type;
-  }
-
-  switch (typeStr) {
-    case 'string':
-      return fai.Schema.string(description: description, nullable: nullable);
-    case 'number':
-      return fai.Schema.number(description: description, nullable: nullable);
-    case 'integer':
-      return fai.Schema.integer(description: description, nullable: nullable);
-    case 'boolean':
-      return fai.Schema.boolean(description: description, nullable: nullable);
-    case 'array':
-      return fai.Schema.array(
-        description: description,
-        nullable: nullable,
-        items: json['items'] != null
-            ? _toGeminiSchemaInternal(json['items'] as Map<String, dynamic>)
-            : fai.Schema.string(),
-      );
-    case 'object':
-      if (json.containsKey('properties')) {
-        final properties = (json['properties'] as Map<String, dynamic>?)?.map(
-          (k, v) =>
-              MapEntry(k, _toGeminiSchemaInternal(v as Map<String, dynamic>)),
-        );
-        return fai.Schema.object(
-          properties: properties ?? {},
-          description: description,
-          nullable: nullable,
-        );
-      } else {
-        return fai.Schema(
-          fai.SchemaType.object,
-          description: description,
-          nullable: nullable,
-        );
-      }
-    default:
-      return fai.Schema.string(description: description, nullable: nullable);
-  }
-}
-
 /// Maps Genkit's request onto Firebase AI's generation config.
 ///
 /// [outputSchema] is sent verbatim as `responseJsonSchema` only on a
@@ -574,8 +558,7 @@ fai.Schema _toGeminiSchemaInternal(Map<String, dynamic> json) {
 /// native or textual, unless the caller supplied their own. Gemini only
 /// honours a response schema alongside an `application/json` response mime
 /// type, so the JSON-mode half of the condition is the provider's rule, not a
-/// preference. `firebase_ai` forbids sending both `responseJsonSchema` and
-/// `responseSchema`.
+/// preference.
 ///
 /// Throws a [GenkitException] with [StatusCode.invalidArgument] when a field
 /// has the wrong type or an unknown value.
@@ -624,9 +607,6 @@ fai.GenerationConfig _toGeminiSettings(
               ? null
               : options.responseMimeType),
     responseJsonSchema: responseJsonSchema,
-    responseSchema: responseJsonSchema == null && options.responseSchema != null
-        ? toGeminiSchema(options.responseSchema!)
-        : null,
     presencePenalty: options.presencePenalty,
     frequencyPenalty: options.frequencyPenalty,
     responseModalities: options.responseModalities

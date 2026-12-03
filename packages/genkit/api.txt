@@ -269,7 +269,7 @@ package:genkit/genkit.dart:
     streamBidi (method: BidiActionStream<Chunk, Output, Input> Function({CancellationToken? cancel, Map<String, dynamic>? context, Init? init, Stream<Input>? inputStream, void Function(Chunk)? onChunk}), experimental)
     toString (method: String Function())
   ActionFnArg (class<Chunk, Input, Init> extends Object, final):
-    new (constructor: ActionFnArg<Chunk, Input, Init> Function({CancellationToken? cancel, Map<String, dynamic>? context, Init? init, Stream<Input>? inputStream, void Function(Chunk)? sendChunk, bool streamingRequested}))
+    new (constructor: ActionFnArg<Chunk, Input, Init> Function({CancellationToken? cancel, Map<String, dynamic>? context, Init? init, Stream<Input>? inputStream, void Function(Chunk)? sendChunk, bool streamingRequested = false}))
     cancel (getter: CancellationToken?)
     context (getter: Map<String, dynamic>?)
     init (getter: Init?)
@@ -278,7 +278,7 @@ package:genkit/genkit.dart:
     streamingRequested (getter: bool)
     copyWith (method: ActionFnArg<Chunk, Input, Init> Function({CancellationToken? cancel, Map<String, dynamic>? context, Init? init, Stream<Input>? inputStream, void Function(Chunk)? sendChunk, bool? streamingRequested}))
   ActionMetadata (class<Input, Output, Chunk, Init> extends Object, base):
-    new (constructor: ActionMetadata<Input, Output, Chunk, Init> Function({ActionType actionType, String? description, SchemanticType<Init>? initSchema, SchemanticType<Input>? inputSchema, String? key, Map<String, dynamic>? metadata, required String name, SchemanticType<Output>? outputSchema, SchemanticType<Chunk>? streamSchema}))
+    new (constructor: ActionMetadata<Input, Output, Chunk, Init> Function({ActionType actionType = 'custom', String? description, SchemanticType<Init>? initSchema, SchemanticType<Input>? inputSchema, String? key, Map<String, dynamic>? metadata, required String name, SchemanticType<Output>? outputSchema, SchemanticType<Chunk>? streamSchema}))
     actionType (getter: ActionType)
     description (getter: String?)
     initSchema (getter: SchemanticType<Init>?)
@@ -298,23 +298,23 @@ package:genkit/genkit.dart:
     setError (method: void Function(Object, StackTrace), internal)
     setResult (method: void Function(Response), internal)
   ActionType (extension type):
-    agent (static const getter: ActionType)
-    agentAbort (static const getter: ActionType)
-    agentSnapshot (static const getter: ActionType)
-    bidiModel (static const getter: ActionType)
-    custom (static const getter: ActionType)
-    dotprompt (static const getter: ActionType)
-    dynamicActionProvider (static const getter: ActionType)
-    embedder (static const getter: ActionType)
-    evaluator (static const getter: ActionType)
-    executablePrompt (static const getter: ActionType)
-    flow (static const getter: ActionType)
-    flowStep (static const getter: ActionType)
-    model (static const getter: ActionType)
-    promptTemplate (static const getter: ActionType)
-    resource (static const getter: ActionType)
-    tool (static const getter: ActionType)
-    util (static const getter: ActionType)
+    agent (static const getter: ActionType = 'agent')
+    agentAbort (static const getter: ActionType = 'agent-abort')
+    agentSnapshot (static const getter: ActionType = 'agent-snapshot')
+    bidiModel (static const getter: ActionType = 'bidi-model')
+    custom (static const getter: ActionType = 'custom')
+    dotprompt (static const getter: ActionType = 'dotprompt')
+    dynamicActionProvider (static const getter: ActionType = 'dynamic-action-provider')
+    embedder (static const getter: ActionType = 'embedder')
+    evaluator (static const getter: ActionType = 'evaluator')
+    executablePrompt (static const getter: ActionType = 'executable-prompt')
+    flow (static const getter: ActionType = 'flow')
+    flowStep (static const getter: ActionType = 'flowStep')
+    model (static const getter: ActionType = 'model')
+    promptTemplate (static const getter: ActionType = 'promptTemplate')
+    resource (static const getter: ActionType = 'resource')
+    tool (static const getter: ActionType = 'tool.v2')
+    util (static const getter: ActionType = 'util')
     new (const constructor: ActionType Function(String))
     value (getter: String)
   BaseDataPoint (class extends Object, base):
@@ -411,7 +411,7 @@ package:genkit/genkit.dart:
     getActionMetadataRecord (method: Future<Map<String, ActionMetadata<dynamic, dynamic, dynamic, dynamic>>> Function(), internal)
     invalidateCache (method: void Function())
     listActionMetadata (method: Future<List<ActionMetadata<dynamic, dynamic, dynamic, dynamic>>> Function(ActionType, String), internal)
-    listActions (method: Future<List<ActionMetadata<dynamic, dynamic, dynamic, dynamic>>> Function({bool skipTrace}))
+    listActions (method: Future<List<ActionMetadata<dynamic, dynamic, dynamic, dynamic>>> Function({bool skipTrace = false}))
   EmbedRequest (class extends Object, base):
     $schema (static const getter: SchemanticType<EmbedRequest>)
     new (constructor: EmbedRequest Function({required List<DocumentData> input, Map<String, dynamic>? options}))
@@ -479,22 +479,22 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   EvalStatus (extension type):
-    fail (static const getter: EvalStatus)
-    pass (static const getter: EvalStatus)
-    unknown (static const getter: EvalStatus)
+    fail (static const getter: EvalStatus = 'FAIL')
+    pass (static const getter: EvalStatus = 'PASS')
+    unknown (static const getter: EvalStatus = 'UNKNOWN')
     new (const constructor: EvalStatus Function(String))
     value (getter: String)
   Evaluator (class extends Action<EvalRequest, List<EvalFnResponse>, void, void>, base):
     new (constructor: Evaluator Function({required String description, required Future<List<EvalFnResponse>> Function(EvalRequest, ActionFnArg<void, EvalRequest, void>) fn, Map<String, dynamic>? metadata, required String name}))
   FinishReason (extension type):
-    aborted (static const getter: FinishReason)
-    blocked (static const getter: FinishReason)
-    failed (static const getter: FinishReason)
-    interrupted (static const getter: FinishReason)
-    length (static const getter: FinishReason)
-    other (static const getter: FinishReason)
-    stop (static const getter: FinishReason)
-    unknown (static const getter: FinishReason)
+    aborted (static const getter: FinishReason = 'aborted')
+    blocked (static const getter: FinishReason = 'blocked')
+    failed (static const getter: FinishReason = 'failed')
+    interrupted (static const getter: FinishReason = 'interrupted')
+    length (static const getter: FinishReason = 'length')
+    other (static const getter: FinishReason = 'other')
+    stop (static const getter: FinishReason = 'stop')
+    unknown (static const getter: FinishReason = 'unknown')
     new (const constructor: FinishReason Function(String))
     value (getter: String)
   Flow (class<Input, Output, Chunk, Init> extends Action<Input, Output, Chunk, Init>, base):
@@ -621,7 +621,7 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   GenerateResponseChunk (class<Output> extends Object, final):
-    new (constructor: GenerateResponseChunk<Output> Function(ModelResponseChunk, {Output? output, List<ModelResponseChunk> previousChunks}))
+    new (constructor: GenerateResponseChunk<Output> Function(ModelResponseChunk, {Output? output, List<ModelResponseChunk> previousChunks = []}))
     accumulatedText (getter: String)
     content (getter: List<Part>)
     custom (getter: Map<String, dynamic>?)
@@ -669,7 +669,7 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   GenerateTurnState (class extends Object, final):
-    new (constructor: GenerateTurnState Function({int currentTurn, int messageIndex, required GenerateActionOptions request}))
+    new (constructor: GenerateTurnState Function({int currentTurn = 0, int messageIndex = 0, required GenerateActionOptions request}))
     currentTurn (getter: int)
     messageIndex (getter: int)
     request (getter: GenerateActionOptions)
@@ -710,7 +710,7 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   Genkit (class extends GenkitAI, final):
-    new (constructor: Genkit Function({bool? isDevEnv, ModelRef<dynamic>? model, List<GenkitPlugin> plugins, String? promptDir, int? reflectionPort}))
+    new (constructor: Genkit Function({bool? isDevEnv, ModelRef<dynamic>? model, List<GenkitPlugin> plugins = [], String? promptDir = './prompts', int? reflectionPort}))
     defineCustomPrompt (method: PromptAction<Input> Function<Input>({String? description, required Future<GenerateActionOptions> Function(Input, ActionFnArg<void, Input, void>) fn, SchemanticType<Input>? inputSchema, Map<String, dynamic>? metadata, required String name}))
     defineDynamicActionProvider (method: DynamicActionProvider Function({Duration? cacheTtl, FutureOr<Action<dynamic, dynamic, dynamic, dynamic>?> Function(ActionType, String)? getActionFn, FutureOr<Iterable<ActionMetadata<dynamic, dynamic, dynamic, dynamic>>> Function()? listActionsFn, Map<String, dynamic>? metadata, required String name}))
     defineEmbedder (method: Embedder<dynamic> Function({required Future<EmbedResponse> Function(EmbedRequest, ActionFnArg<void, EmbedRequest, void>) fn, required String name}))
@@ -1003,10 +1003,10 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   RetryMiddleware (class extends GenerateMiddleware, final):
-    defaultInitialDelay (static const getter: Duration)
-    defaultMaxDelay (static const getter: Duration)
-    defaultRetryStatuses (static const getter: List<StatusCode>)
-    new (constructor: RetryMiddleware Function({double backoffFactor, Duration initialDelay, Duration maxDelay, int maxRetries, bool noJitter, bool noRetryModel, bool Function(Object, int)? onError, bool retryTools, List<StatusCode> statuses}))
+    defaultInitialDelay (static const getter: Duration = Duration(seconds: 1))
+    defaultMaxDelay (static const getter: Duration = Duration(minutes: 1))
+    defaultRetryStatuses (static const getter: List<StatusCode> = [StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.resourceExhausted, StatusCode.aborted, StatusCode.internal])
+    new (constructor: RetryMiddleware Function({double backoffFactor = 2.0, Duration initialDelay = Duration(seconds: 1), Duration maxDelay = Duration(minutes: 1), int maxRetries = 3, bool noJitter = false, bool noRetryModel = false, bool Function(Object, int)? onError, bool retryTools = false, List<StatusCode> statuses = [StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.resourceExhausted, StatusCode.aborted, StatusCode.internal]}))
     backoffFactor (getter: double)
     initialDelay (getter: Duration)
     maxDelay (getter: Duration)
@@ -1041,10 +1041,10 @@ package:genkit/genkit.dart:
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   Role (extension type):
-    model (static const getter: Role)
-    system (static const getter: Role)
-    tool (static const getter: Role)
-    user (static const getter: Role)
+    model (static const getter: Role = 'model')
+    system (static const getter: Role = 'system')
+    tool (static const getter: Role = 'tool')
+    user (static const getter: Role = 'user')
     new (const constructor: Role Function(String))
     value (getter: String)
   RunResult (class<Output> extends Object, final):
@@ -1139,9 +1139,9 @@ package:genkit/genkit.dart:
     manifestOutputSchema (getter: SchemanticType<dynamic>?, internal)
     toolOutputSchema (getter: SchemanticType<Output>?)
   ToolChoice (extension type):
-    auto (static const getter: ToolChoice)
-    none (static const getter: ToolChoice)
-    required (static const getter: ToolChoice)
+    auto (static const getter: ToolChoice = 'auto')
+    none (static const getter: ToolChoice = 'none')
+    required (static const getter: ToolChoice = 'required')
     new (const constructor: ToolChoice Function(String))
     value (getter: String)
   ToolDefinition (class extends Object, base):
@@ -1390,32 +1390,32 @@ package:genkit/client.dart:
   PartExtension (see above)
   ToolRequestPartExtension (see above)
 package:genkit/io.dart:
-  actionHandler (function: Future<GenkitHttpResponse> Function(GenkitHttpRequest) Function(Action<dynamic, dynamic, dynamic, dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool sendLegacyErrorFrame}))
-  ioHandler (function: Future<void> Function(HttpRequest) Function(Action<dynamic, dynamic, dynamic, dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool sendLegacyErrorFrame}))
+  actionHandler (function: Future<GenkitHttpResponse> Function(GenkitHttpRequest) Function(Action<dynamic, dynamic, dynamic, dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool sendLegacyErrorFrame = false}))
+  ioHandler (function: Future<void> Function(HttpRequest) Function(Action<dynamic, dynamic, dynamic, dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool sendLegacyErrorFrame = false}))
   withCors (function: Future<GenkitHttpResponse> Function(CorsOptions, GenkitHttpRequest, Future<GenkitHttpResponse> Function(GenkitHttpRequest)))
   CorsOptions (class extends Object, final):
-    new (const constructor: CorsOptions Function({List<String> allowedHeaders, List<String> allowedOrigins, List<String> exposedHeaders}))
+    new (const constructor: CorsOptions Function({List<String> allowedHeaders = ['Content-Type', 'Authorization'], List<String> allowedOrigins = ['*'], List<String> exposedHeaders = ['x-genkit-trace-id', 'x-genkit-span-id']}))
     allowedHeaders (getter: List<String>)
     allowedOrigins (getter: List<String>)
     exposedHeaders (getter: List<String>)
   GenkitHttpRequest (class extends Object, final):
-    new (constructor: GenkitHttpRequest Function({Stream<List<int>>? body, Map<String, String> headers, required String method, required String path, Map<String, String> queryParameters}))
+    new (constructor: GenkitHttpRequest Function({Stream<List<int>>? body, Map<String, String> headers = {}, required String method, required String path, Map<String, String> queryParameters = {}}))
     body (getter: Stream<List<int>>)
     headers (getter: Map<String, String>)
     method (getter: String)
     path (getter: String)
     queryParameters (getter: Map<String, String>)
   GenkitHttpResponse (class extends Object, final):
-    new (constructor: GenkitHttpResponse Function({Stream<List<int>>? body, Map<String, String> headers, required int statusCode}))
+    new (constructor: GenkitHttpResponse Function({Stream<List<int>>? body, Map<String, String> headers = {}, required int statusCode}))
     body (getter: Stream<List<int>>)
     headers (getter: Map<String, String>)
     statusCode (getter: int)
   GenkitRouter (class extends Object, final):
-    new (constructor: GenkitRouter Function({bool sendLegacyErrorFrame}))
+    new (constructor: GenkitRouter Function({bool sendLegacyErrorFrame = false}))
     sendLegacyErrorFrame (getter: bool)
     addAction (method: void Function(Action<dynamic, dynamic, dynamic, dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, String? path}))
     handle (method: Future<GenkitHttpResponse?> Function(GenkitHttpRequest))
-    handleHttpRequest (method: Future<bool> Function(HttpRequest, {String basePath, CorsOptions? cors}))
+    handleHttpRequest (method: Future<bool> Function(HttpRequest, {String basePath = '', CorsOptions? cors}))
     serve (method: Future<HttpServer> Function({CorsOptions? cors, InternetAddress? host, int? port}))
   RequestData (class extends Object, final):
     new (constructor: RequestData Function({required Map<String, String> headers, required Object? input, required String method}))
@@ -1529,7 +1529,7 @@ package:genkit/lite.dart:
   StreamingCallback (see above)
   ToolFn (see above)
 package:genkit/plugin.dart:
-  genkitVersion (static const getter: String)
+  genkitVersion (static const getter: String = '1.0.3')
   createResourceMatcher (function: bool Function(ResourceInput) Function({required String? template, required String? uri}))
   embedderMetadata (see above)
   embedderRef (see above)
@@ -1669,6 +1669,8 @@ package:genkit/plugin.dart:
   TraceStartCallback (see above)
 package:genkit/telemetry.dart:
   configureInstrumentation (function: void Function(Instrumentation))
+  runInNewSpan (function: Future<T> Function<T>(String, Future<T> Function(SpanContext), {ActionType? actionType, Map<String, Object?>? attributes, Object? input}))
+  ActionType (see above)
   DisposableInstrumentation (class extends Object, abstract, interface):
     dispose (method: void Function())
   Instrumentation (class extends Object, abstract, interface):
@@ -1678,7 +1680,7 @@ package:genkit/telemetry.dart:
     traceId (getter: String)
     setMetadata (method: void Function(Map<String, Object?>))
   SpanMetadata (class extends Object):
-    new (const constructor: SpanMetadata Function({String? actionType, Map<String, Object?> attributes, Object? input, required String name}))
+    new (const constructor: SpanMetadata Function({String? actionType, Map<String, Object?> attributes = {}, Object? input, required String name}))
     actionType (getter: String?)
     attributes (getter: Map<String, Object?>)
     input (getter: Object?)
@@ -1788,8 +1790,8 @@ package:genkit/experimental.dart (experimental):
     getSnapshotDataAction (getter: Action<GetSnapshotDataInput, SessionSnapshot?, void, void>)
     abort (method: Future<SnapshotStatus?> Function(String, {Map<String, dynamic>? context}))
     chat (method: AgentChat<State> Function({String? sessionId, String? snapshotId, SessionState? state}))
-    getSnapshot (method: Future<AgentSnapshot<State>?> Function({Map<String, dynamic>? context, bool metadataOnly, String? sessionId, String? snapshotId}))
-    getSnapshotData (method: Future<SessionSnapshot?> Function({Map<String, dynamic>? context, bool metadataOnly, String? sessionId, String? snapshotId}))
+    getSnapshot (method: Future<AgentSnapshot<State>?> Function({Map<String, dynamic>? context, bool metadataOnly = false, String? sessionId, String? snapshotId}))
+    getSnapshotData (method: Future<SessionSnapshot?> Function({Map<String, dynamic>? context, bool metadataOnly = false, String? sessionId, String? snapshotId}))
     loadChat (method: Future<AgentChat<State>> Function({Map<String, dynamic>? context, String? sessionId, String? snapshotId}))
   AgentAbortRequest (class extends Object, base):
     $schema (static const getter: SchemanticType<AgentAbortRequest>)
@@ -1814,7 +1816,7 @@ package:genkit/experimental.dart (experimental):
     abort (method: Future<SnapshotStatus?> Function(String, {Map<String, dynamic>? context}))
     chat (method: AgentChat<State> Function({String? sessionId, String? snapshotId, SessionState? state}))
     close (method: FutureOr<void> Function())
-    getSnapshot (method: Future<AgentSnapshot<State>?> Function({Map<String, dynamic>? context, bool metadataOnly, String? sessionId, String? snapshotId}))
+    getSnapshot (method: Future<AgentSnapshot<State>?> Function({Map<String, dynamic>? context, bool metadataOnly = false, String? sessionId, String? snapshotId}))
     loadChat (method: Future<AgentChat<State>> Function({Map<String, dynamic>? context, String? sessionId, String? snapshotId}))
   AgentChat (class<State> extends Object, final):
     artifacts (getter: List<Artifact>)
@@ -1865,15 +1867,15 @@ package:genkit/experimental.dart (experimental):
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   AgentFinishReason (extension type):
-    aborted (static const getter: AgentFinishReason)
-    blocked (static const getter: AgentFinishReason)
-    detached (static const getter: AgentFinishReason)
-    failed (static const getter: AgentFinishReason)
-    interrupted (static const getter: AgentFinishReason)
-    length (static const getter: AgentFinishReason)
-    other (static const getter: AgentFinishReason)
-    stop (static const getter: AgentFinishReason)
-    unknown (static const getter: AgentFinishReason)
+    aborted (static const getter: AgentFinishReason = 'aborted')
+    blocked (static const getter: AgentFinishReason = 'blocked')
+    detached (static const getter: AgentFinishReason = 'detached')
+    failed (static const getter: AgentFinishReason = 'failed')
+    interrupted (static const getter: AgentFinishReason = 'interrupted')
+    length (static const getter: AgentFinishReason = 'length')
+    other (static const getter: AgentFinishReason = 'other')
+    stop (static const getter: AgentFinishReason = 'stop')
+    unknown (static const getter: AgentFinishReason = 'unknown')
     new (const constructor: AgentFinishReason Function(String))
     value (getter: String)
   AgentFnOptions (class extends Object):
@@ -2002,8 +2004,8 @@ package:genkit/experimental.dart (experimental):
     status (getter: SnapshotStatus?)
     updatedAt (getter: String?)
   AgentStateManagement (extension type):
-    client (static const getter: AgentStateManagement)
-    server (static const getter: AgentStateManagement)
+    client (static const getter: AgentStateManagement = 'client')
+    server (static const getter: AgentStateManagement = 'server')
     new (const constructor: AgentStateManagement Function(String))
     value (getter: String)
   AgentStreamChunk (class extends Object, base):
@@ -2026,7 +2028,7 @@ package:genkit/experimental.dart (experimental):
     stateManagement= (setter: AgentStateManagement?)
     abort (method: Future<SnapshotStatus?> Function(String, {Map<String, dynamic>? context}))
     close (method: FutureOr<void> Function())
-    getSnapshot (method: Future<SessionSnapshot?> Function({Map<String, dynamic>? context, bool metadataOnly, String? sessionId, String? snapshotId}))
+    getSnapshot (method: Future<SessionSnapshot?> Function({Map<String, dynamic>? context, bool metadataOnly = false, String? sessionId, String? snapshotId}))
     runTurn (method: ({Future<AgentOutput> output, Stream<AgentStreamChunk> stream}) Function(AgentInput, AgentInit, {CancellationToken? cancel, Map<String, dynamic>? context}))
   AgentTurn (class<State> extends Object, final):
     response (getter: Future<AgentResponse<State>>)
@@ -2062,8 +2064,8 @@ package:genkit/experimental.dart (experimental):
   DetachedTask (class<State> extends Object, final):
     snapshotId (getter: String)
     abort (method: Future<SnapshotStatus?> Function())
-    poll (method: Stream<AgentSnapshot<State>> Function({Duration interval, int maxConsecutiveMisses, bool metadataOnly}))
-    wait (method: Future<AgentSnapshot<State>> Function({Duration interval}))
+    poll (method: Stream<AgentSnapshot<State>> Function({Duration interval = Duration(seconds: 1), int maxConsecutiveMisses = 10, bool metadataOnly = false}))
+    wait (method: Future<AgentSnapshot<State>> Function({Duration interval = Duration(seconds: 1)}))
   GenerateBidiSession (class extends Object, experimental):
     stream (getter: Stream<GenerateResponseChunk<dynamic>>)
     close (method: Future<void> Function())
@@ -2081,7 +2083,7 @@ package:genkit/experimental.dart (experimental):
     toJson (method: Map<String, dynamic> Function())
     toString (method: String Function())
   InMemorySessionStore (class extends Object implements SessionStore, SnapshotChangeNotifier, SnapshotMetadataReader, final, experimental):
-    new (constructor: InMemorySessionStore Function({bool rejectBranchingSessions}))
+    new (constructor: InMemorySessionStore Function({bool rejectBranchingSessions = false}))
     rejectBranchingSessions (getter: bool)
     getLatestSnapshotMetadata (method: Future<SessionSnapshot?> Function(String, {Map<String, dynamic>? context}))
     getSnapshot (method: Future<SessionSnapshot?> Function({Map<String, dynamic>? context, String? sessionId, String? snapshotId}))
@@ -2089,12 +2091,12 @@ package:genkit/experimental.dart (experimental):
     onSnapshotStateChange (method: void Function()? Function(String, void Function(SessionSnapshot), {Map<String, dynamic>? context}))
     saveSnapshot (method: Future<String?> Function(String?, SessionSnapshot? Function(SessionSnapshot?), {Map<String, dynamic>? context}))
   JsonPatchOp (extension type):
-    add (static const getter: JsonPatchOp)
-    copy (static const getter: JsonPatchOp)
-    move (static const getter: JsonPatchOp)
-    remove (static const getter: JsonPatchOp)
-    replace (static const getter: JsonPatchOp)
-    test (static const getter: JsonPatchOp)
+    add (static const getter: JsonPatchOp = 'add')
+    copy (static const getter: JsonPatchOp = 'copy')
+    move (static const getter: JsonPatchOp = 'move')
+    remove (static const getter: JsonPatchOp = 'remove')
+    replace (static const getter: JsonPatchOp = 'replace')
+    test (static const getter: JsonPatchOp = 'test')
     new (const constructor: JsonPatchOp Function(String))
     value (getter: String)
   JsonPatchOperation (class extends Object, base):
@@ -2216,12 +2218,12 @@ package:genkit/experimental.dart (experimental):
     getLatestSnapshotMetadata (method: Future<SessionSnapshot?> Function(String, {Map<String, dynamic>? context}))
     getSnapshotMetadata (method: Future<SessionSnapshot?> Function(String, {Map<String, dynamic>? context}))
   SnapshotStatus (extension type):
-    aborted (static const getter: SnapshotStatus)
-    aborting (static const getter: SnapshotStatus)
-    completed (static const getter: SnapshotStatus)
-    expired (static const getter: SnapshotStatus)
-    failed (static const getter: SnapshotStatus)
-    pending (static const getter: SnapshotStatus)
+    aborted (static const getter: SnapshotStatus = 'aborted')
+    aborting (static const getter: SnapshotStatus = 'aborting')
+    completed (static const getter: SnapshotStatus = 'completed')
+    expired (static const getter: SnapshotStatus = 'expired')
+    failed (static const getter: SnapshotStatus = 'failed')
+    pending (static const getter: SnapshotStatus = 'pending')
     new (const constructor: SnapshotStatus Function(String))
     value (getter: String)
   TurnContext (class extends Object):
@@ -2319,7 +2321,7 @@ package:genkit/experimental_client.dart (experimental):
   TurnStream (see above)
 package:genkit/experimental_io.dart (experimental):
   FileSessionStore (class extends Object implements SessionStore, SnapshotChangeNotifier, SnapshotMetadataReader, experimental):
-    new (constructor: FileSessionStore Function(String, {int? maxPersistedChainLength, bool rejectBranchingSessions, String Function(Map<String, dynamic>?)? snapshotPathPrefix, Duration snapshotWatchPollInterval}))
+    new (constructor: FileSessionStore Function(String, {int? maxPersistedChainLength, bool rejectBranchingSessions = false, String Function(Map<String, dynamic>?)? snapshotPathPrefix, Duration snapshotWatchPollInterval = Duration(seconds: 2)}))
     maxPersistedChainLength (getter: int?)
     rejectBranchingSessions (getter: bool)
     snapshotPathPrefix (getter: String Function(Map<String, dynamic>?)?)
@@ -2329,7 +2331,7 @@ package:genkit/experimental_io.dart (experimental):
     onSnapshotStateChange (method: void Function()? Function(String, void Function(SessionSnapshot), {Map<String, dynamic>? context}))
     saveSnapshot (method: Future<String?> Function(String?, SessionSnapshot? Function(SessionSnapshot?), {Map<String, dynamic>? context}))
   GenkitRouterAgents (extension on GenkitRouter):
-    addAgent (method: void Function(Agent<dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool hideAbort, bool hideGetSnapshot, String? path}))
+    addAgent (method: void Function(Agent<dynamic>, {FutureOr<Map<String, dynamic>> Function(RequestData)? contextProvider, bool hideAbort = false, bool hideGetSnapshot = false, String? path}))
 dart:_http:
   HttpRequest (referenced)
   HttpServer (referenced)
@@ -2353,7 +2355,7 @@ dart:core:
   int (referenced)
 dart:io:
   InternetAddress (referenced)
-package:http/src/client.dart:
+package:http/src/client.dart (^1.6.0):
   Client (referenced)
-package:schemantic/schemantic.dart:
+package:schemantic/schemantic.dart (^1.0.0):
   SchemanticType (referenced)

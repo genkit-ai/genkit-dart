@@ -22,8 +22,8 @@
 /// This sample also demonstrates a **custom catalog**: [weatherCatalog] extends
 /// the bundled basic catalog with a bespoke `Gauge` component. The catalog
 /// tells the model what it may render; the Flutter client registers a matching
-/// `Gauge` widget under the same id (see `lib/main.dart`) so the surface renders
-/// to a real widget.
+/// `Gauge` widget under the same id (see `../client/lib/catalog.dart` and
+/// `../client/lib/gauge.dart`) so the surface renders to a real widget.
 library;
 
 import 'package:genkit/experimental.dart';
@@ -55,33 +55,54 @@ final Genkit ai = Genkit(plugins: [googleAI(), A2uiPlugin()]);
 
 /// The app's custom A2UI catalog.
 ///
-/// A catalog is just the list of components the model is allowed to render,
-/// each with a short, model-facing description of its props. Here we start from
+/// A catalog is the set of components the model is allowed to render, each
+/// described by a schema whose parameters, in order, are the component's
+/// arguments in Express. Here we start from
 /// the bundled [basicCatalog] (Text, Card, Column, Button, ...) and add one
 /// bespoke component, `Gauge`, that has no basic-catalog equivalent. The
 /// matching `Gauge` *widget* is registered on the client under the same
-/// [weatherCatalogId] (see `lib/main.dart`).
+/// [weatherCatalogId] (see `../client/lib/catalog.dart` and
+/// `../client/lib/gauge.dart`).
 ///
 /// Because the middleware validates emitted surfaces against this catalog (see
 /// `a2ui(validate: 'strict')` below), the model can only reference components
 /// listed here - so `Gauge` is both advertised to the model and enforced.
-final A2uiCatalog weatherCatalog = A2uiCatalog(
+final A2uiCatalog weatherCatalog = basicCatalog.extend(
+  // Reuse everything the bundled basic catalog offers, plus one component of
+  // our own. `A2uiCatalogComponent.simple` emits the spec's catalog.json schema
+  // shape, so this catalog stays portable to any other A2UI host.
+  //
+  // Parameter *order* is the Express positional argument order the model is
+  // prompted with, so keep the most important values first.
   id: weatherCatalogId,
   components: [
-    // Reuse everything the bundled basic catalog offers...
-    ...basicCatalog.components,
-    // ...plus one component of our own. The description and `props` line are
-    // what the model sees; keep them concise and concrete.
-    const A2uiCatalogComponent(
+    A2uiCatalogComponent.simple(
       name: 'Gauge',
       description:
           'A circular gauge that visualizes a single numeric value within a '
           'range (e.g. temperature or humidity). Prefer this over plain text '
           'for a headline metric.',
-      props:
-          'value: number or { path } binding (required); min?: number '
-          '(default 0); max?: number (default 100); label?: string; unit?: '
-          'string (e.g. "°C" or "%").',
+      params: [
+        const A2uiParam.dynamicValue(
+          'value',
+          required: true,
+          description: 'The value to display.',
+          type: .number,
+        ),
+        const A2uiParam.number('min', description: 'Range minimum, default 0.'),
+        const A2uiParam.number(
+          'max',
+          description: 'Range maximum, default 100.',
+        ),
+        const A2uiParam.dynamicValue(
+          'label',
+          description: 'Label under the gauge.',
+        ),
+        const A2uiParam.string(
+          'unit',
+          description: 'Unit suffix, e.g. "°C" or "%".',
+        ),
+      ],
     ),
   ],
 );
@@ -91,7 +112,7 @@ final A2uiCatalog weatherCatalog = A2uiCatalog(
 /// before the agent handles a turn.
 ///
 /// [loadCatalog] is the documented way to register a catalog; you can also load
-/// one from a JSON file with `loadCatalog(ai.registry, id: ..., file: ...)`.
+/// one from a JSON file with `loadCatalog(ai, id: ..., file: ...)`.
 Future<void> registerCatalogs() =>
     loadCatalog(ai, id: weatherCatalogId, catalog: weatherCatalog);
 
@@ -123,10 +144,8 @@ final uiAgent = ai.defineAgent(
   name: 'uiAgent',
   model: googleAI.gemini('gemini-flash-latest'),
   system:
-      'You are a helpful assistant that can render rich UI. Prefer rendering '
-      'an A2UI surface whenever a result is clearer shown than told - for '
-      'example weather, comparisons, lists, forms, or anything interactive. '
-      'Keep any prose brief; put the substance in the UI. When asked about '
+      'You are a helpful assistant that can render rich UI. Keep prose '
+      'brief when you render a surface. When asked about '
       'weather, call the getWeather tool, then render a nice Card/Column '
       'summarizing it (temperature, condition, humidity). Use the custom '
       'Gauge component for the headline temperature (e.g. min -10, max 40, '

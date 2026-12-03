@@ -5,9 +5,10 @@ drives OpenAI's own models and any host that implements the same API — Groq,
 Together AI, OpenRouter and friends — by pointing it at a different
 [`baseUrl`](#openai-compatible-apis).
 
-[DeepSeek](#deepseek) and [xAI](#xai) get first-class handles of their own,
-`deepSeek()` and `xAI()`, which carry the key, catalog and request differences
-each host needs rather than leaving them to you.
+[DeepSeek](#deepseek), [xAI](#xai) and [Mistral](#mistral) get first-class
+handles of their own, `deepSeek()`, `xAI()` and `mistral()`, which carry the
+key, catalog and request differences each host needs rather than leaving them
+to you.
 
 > **Building with a coding agent? Install the Genkit Dart skill first.**
 >
@@ -40,7 +41,7 @@ void main() async {
 
   // Generate text
   final response = await ai.generate(
-    model: openAI.model('gpt-4o'),
+    model: openAI.model('gpt-6-luna'),
     prompt: 'Tell me a joke.',
   );
 
@@ -76,9 +77,11 @@ plugin update.
 
 ```dart
 final response = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-5.4'),
   prompt: 'Write a haiku about Dart.',
   config: OpenAIChatOptions(
+    // gpt-5.4 takes sampling parameters only with reasoning off.
+    reasoningEffort: 'none',
     temperature: 0.7,
     maxTokens: 100,
   ),
@@ -89,7 +92,7 @@ final response = await ai.generate(
 
 ```dart
 await for (final chunk in ai.generateStream(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   prompt: 'Count from 1 to 10.',
 )) {
   for (final part in chunk.content) {
@@ -140,7 +143,7 @@ void main() async {
   );
 
   final response = await ai.generate(
-    model: openAI.model('gpt-4o'),
+    model: openAI.model('gpt-5.5'),
     prompt: 'What\'s the weather in Boston?',
     toolNames: ['getWeather'],
   );
@@ -153,7 +156,7 @@ void main() async {
 
 ```dart
 final response = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   messages: [
     Message(
       role: Role.user,
@@ -228,7 +231,7 @@ final response = await ai.generate(
 
 To describe a model that serves a known one under another name, start from the
 curated entry with `modelInfoFor` (or `xaiModelInfoFor` /
-`deepSeekModelInfoFor`):
+`deepSeekModelInfoFor` / `mistralModelInfoFor`):
 
 ```dart
 CustomModelDefinition(
@@ -252,19 +255,19 @@ final ai = Genkit(plugins: [
     name: 'openrouter',
     apiKey: Platform.environment['OPENROUTER_API_KEY'],
     baseUrl: 'https://openrouter.ai/api/v1',
-    models: [CustomModelDefinition(name: 'gpt-4o')],
+    models: [CustomModelDefinition(name: 'gpt-5.4-mini')],
   ),
 ]);
 
 // Uses the default OpenAI backend
 final a = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   prompt: 'Hello from OpenAI!',
 );
 
 // Uses the OpenRouter backend
 final b = await ai.generate(
-  model: openAI.model('gpt-4o', namespace: 'openrouter'),
+  model: openAI.model('gpt-5.4-mini', namespace: 'openrouter'),
   prompt: 'Hello from OpenRouter!',
 );
 ```
@@ -282,20 +285,36 @@ final response = await ai.generate(
 );
 ```
 
-Listing falls back to this catalog when discovery is unavailable, minus the
-models OpenAI has retired: those still resolve by name, but are never offered
-in a listing. The catalog itself is internal and changes with OpenAI's model
-list in any release.
+Listing falls back to this catalog when discovery is unavailable. A model
+with an announced shutdown date is still listed, with the `deprecated` stage,
+and leaves the catalog in a plugin release after OpenAI shuts it down. A
+removed model still resolves by name, with the generic defaults, and OpenAI
+answers for it with a 404. Models that `GET /models` reports but only the
+Responses API serves, such as the `-pro` tiers, are left out of the listing,
+as are realtime, live and audio-chat models and legacy completion models.
+`gpt-5-search-api` is listed as a chat model without tools.
+The catalog itself is internal and changes with OpenAI's model list in any
+release.
+
+`gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.5`, `gpt-5.6-sol`,
+`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-sol`, `gpt-6-luna` and `gpt-6.1-terra`
+advertise tools, but take function tools on Chat Completions only with
+`reasoningEffort: 'none'`. That effort is the default for `gpt-5.4`,
+`gpt-5.4-mini`, `gpt-5.4-nano` and `gpt-5.5`; set it yourself for the others.
+The plugin does not check the effort for you.
+`gpt-6-astra` and `gpt-6.1-sol` take tools only on the Responses API, which
+this plugin does not use, so they advertise no tools.
 
 The catalog is not the set of usable models. Any OpenAI-compatible model works
 by passing its name to `model()`; a name that is not curated takes the current
-multimodal defaults, and a dated snapshot resolves to the capabilities of the
+multimodal defaults (on OpenAI's own host, an o-series name is described as a
+reasoning model), and a dated snapshot resolves to the capabilities of the
 alias it belongs to:
 
 ```dart
 final response = await ai.generate(
-  // Resolves to the curated gpt-4o capabilities.
-  model: openAI.model('gpt-4o-2024-08-06'),
+  // Resolves to the curated gpt-5.5 capabilities.
+  model: openAI.model('gpt-5.5-2026-04-23'),
   prompt: 'Hello',
 );
 ```
@@ -305,12 +324,13 @@ model released after this version of the plugin, or one served by a proxy that
 supports less than OpenAI does — pass a `CustomModelDefinition` with explicit
 `info`.
 
-Behind a custom `baseUrl`, a curated model keeps its capabilities — a gateway
-serving `gpt-3.5-turbo` is serving that model — but not OpenAI's deployment
-details, since the label, lifecycle stage and snapshot list all describe
-OpenAI's own hosting. The catalog is also not added to that host's listing:
-what a compatible provider lists is whatever its `/models` reports plus the
-models you register.
+Behind a custom `baseUrl`, a curated model keeps its capabilities: a gateway
+serving `gpt-5-search-api` is serving that model. A model OpenAI has shut down
+is no longer curated, so it takes the generic defaults there too. OpenAI's
+deployment details do not carry over, since the label, lifecycle stage and
+snapshot list all describe OpenAI's own hosting. The catalog is also not added
+to that host's listing: what a compatible provider lists is whatever its
+`/models` reports plus the models you register.
 
 ### Text to Speech
 
@@ -462,9 +482,9 @@ final response = await ai.generate(
 The key comes from `DEEPSEEK_API_KEY` when it is not passed explicitly.
 The plugin curates `deepseek-flash` (1M context, image input, thinking on by
 default) and `deepseek-v4-pro` (text only).
-`deepseek-chat` and `deepseek-reasoner` are curated as legacy — DeepSeek
+`deepseek-chat` and `deepseek-reasoner` are curated as `deprecated`. DeepSeek
 announced their discontinuation for 2026-07-24 but still serves both, routing
-them to the non-thinking and thinking modes of Flash — so they stay listed,
+them to the non-thinking and thinking modes of Flash, so they stay listed,
 with honest capabilities, until the names stop answering.
 
 No entry claims whether a model thinks. On DeepSeek that is a request-time
@@ -526,6 +546,86 @@ to the API.
 
 The image and video models (`grok-imagine-*`) are not listed: this plugin
 serves chat generation.
+
+## Mistral
+
+Mistral speaks the same API, with a stricter request schema: a field it does
+not define is rejected with a 422 validation error rather than ignored.
+
+```dart
+final ai = Genkit(plugins: [mistral()]);
+
+final response = await ai.generate(
+  model: mistral.model('mistral-small-latest'),
+  prompt: 'Hello!',
+);
+```
+
+The key comes from `MISTRAL_API_KEY`. The plugin curates the `-latest`
+aliases of Mistral Large (Large 4), Mistral Small and Ministral 14B, 8B and 3B
+(image input, tools, JSON schema) and Codestral (text only), plus the
+`mistral-embed` (1024 dimensions) and `codestral-embed` (1536 dimensions)
+embedders. `mistral-medium-latest` points at Medium 3.5, which Mistral has
+deprecated; it is listed with the `deprecated` stage until it retires. Any other name resolves
+too, described as text-only chat with neither tools nor JSON output claimed,
+since Mistral lists those per model.
+
+`baseUrl` can name any of Mistral's hosts: `api.mistral.ai`,
+`api.eu.mistral.ai`, `api.us.mistral.ai` and `codestral.mistral.ai` all get the
+catalog and checks above. Any other host is treated as a gateway.
+
+These differ on the wire, and the plugin handles each:
+
+- The token limit goes out as `max_tokens`. Mistral has no
+  `max_completion_tokens`.
+- `seed` goes out as `random_seed`.
+- `user` and `verbosity` are dropped. Mistral has neither field.
+- `stream_options` is dropped from streaming requests. The plugin asks every
+  other host for usage that way, and Mistral reports usage on the last chunk
+  without being asked.
+- The embedder `dimensions` option goes out as `output_dimension`, and the
+  embedder `user` option is dropped.
+- A reply cut off at the model's context length (`model_length`) finishes with
+  `FinishReason.length`.
+
+Tools, `toolChoice`, JSON schema structured output and image input go out
+unchanged. Other media is refused before the request goes out: inline data
+such as a PDF data URI, because the plugin would send it as OpenAI's `file`
+part and Mistral's `file` part takes only the id of an uploaded file; and a URL
+whose `contentType` is not an image, because it would go out as `image_url`.
+
+Discovery lists what Mistral's `/v1/models` says serves chat completions
+(`capabilities.completion_chat`), plus the embedders. The OCR, moderation,
+transcription and text-to-speech models are left out; this plugin calls none
+of their endpoints. A listed model the catalog does not know takes tool calling
+and image input from the entry's `function_calling` and `vision` capabilities,
+with text output only.
+
+Those capabilities are read during discovery, so they apply only once
+`list()` has run (as the Dev UI does). `resolve()` is synchronous and builds a
+model's metadata up front, so a model the catalog does not know that is used
+directly, without discovery, reports tool calling and image input as
+unsupported. Nothing fails on that: the plugin does not enforce `supports`, and
+the request goes out regardless.
+
+A model that thinks - Large 4 always, Small 4 and Medium 3.5 when given a
+`reasoningEffort` of `high` - answers with `thinking` chunks ahead of its
+text. Each chunk comes back as its own `ReasoningPart`, streamed as it arrives,
+with `reasoningSource: 'mistral'` in its metadata and Mistral's signature, when
+it sends one, under `thoughtSignature`. In the final message of a stream, the
+fragments are joined back into one part per thinking chunk: a fragment that
+carries a signature ends its chunk, so each part keeps its own signature. On
+later turns those parts go back to
+Mistral as `thinking` chunks ahead of the assistant's text, as Mistral asks, so
+a tool loop keeps its reasoning. Reasoning from other models in the history
+is not sent.
+
+`reasoningEffort` goes out for Large, Small and Medium, and for any name the
+catalog does not know. On Mistral's own hosts it is checked before the request
+goes out: Large takes `low`, `medium` and `high`; Small and Medium take `none`
+and `high`; Ministral and Codestral take none. A model declared through
+`models:` with a `CustomModelDefinition` skips that check, so the effort is
+sent and the API decides.
 
 ## Reasoning
 
@@ -624,7 +724,7 @@ There are three ways to get JSON back, in order of preference:
 ```dart
 // 1. A schema - the model is constrained to the shape and `output` is typed.
 final response = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   prompt: 'Describe a book.',
   outputSchema: Book.$schema,
 );
@@ -632,14 +732,14 @@ print(response.output!.title);
 
 // 2. JSON with no particular shape.
 final response = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   prompt: 'Return a JSON object with keys "name" and "age".',
   outputFormat: 'json',
 );
 
 // 3. The provider flag directly, for callers not using Genkit's output config.
 final response = await ai.generate(
-  model: openAI.model('gpt-4o'),
+  model: openAI.model('gpt-6-luna'),
   prompt: 'Reply with a JSON object.',
   config: OpenAIChatOptions(jsonMode: true),
 );
@@ -653,7 +753,11 @@ OpenAI rejects `json_object` unless the conversation also asks for JSON, so
 options 2 and 3 need the prompt to say so. Option 1 does not.
 
 The plugin sends `strict: false`. Schemas are flattened (`$ref`/`$defs`
-resolved) but otherwise unmodified. Strict mode is off because it requires
+resolved) but otherwise unmodified, with one exception: OpenAI only accepts a
+schema whose root is an object, so for `openAI()` a list, enum or scalar
+schema is sent as the `value` property of an object, and the reply is
+unwrapped before Genkit parses it. `output` and the streamed text are the
+caller's value either way. Strict mode is off because it requires
 every property to appear in `required` and `additionalProperties: false` on
 every object — which rejects ordinary schemas that have optional fields.
 

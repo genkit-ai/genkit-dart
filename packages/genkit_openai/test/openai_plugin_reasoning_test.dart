@@ -51,7 +51,7 @@ MockClient reasoningClient(
         'id': 'chatcmpl-test',
         'object': 'chat.completion',
         'created': 0,
-        'model': 'o4-mini',
+        'model': 'gpt-5.6-sol',
         'choices': [
           {
             'index': 0,
@@ -116,7 +116,7 @@ void main() {
     test('reaches the request for a reasoning model', () async {
       final captured = <Map<String, dynamic>>[];
       await genkitWith(reasoningClient(captured)).generate(
-        model: openAI.model('o4-mini'),
+        model: openAI.model('gpt-5.6-sol'),
         prompt: 'think',
         config: OpenAIChatOptions(reasoningEffort: 'high'),
       );
@@ -154,7 +154,7 @@ void main() {
       final captured = <Map<String, dynamic>>[];
       await genkitWith(
         reasoningClient(captured),
-      ).generate(model: openAI.model('o4-mini'), prompt: 'hi');
+      ).generate(model: openAI.model('gpt-5.6-sol'), prompt: 'hi');
 
       expect(captured.single, isNot(contains('reasoning_effort')));
       expect(captured.single, isNot(contains('verbosity')));
@@ -187,15 +187,15 @@ void main() {
       expect(captured, isEmpty, reason: 'rejected before any request');
     });
 
-    test('o1-mini predates the parameter and is rejected', () async {
-      await expectLater(
-        genkitWith(reasoningClient([])).generate(
-          model: openAI.model('o1-mini'),
-          prompt: 'hi',
-          config: OpenAIChatOptions(reasoningEffort: 'low'),
-        ),
-        completion(failsWith(StatusCode.invalidArgument, message: 'o1-mini')),
+    test('a shut-down model is left to OpenAI to judge', () async {
+      final captured = <Map<String, dynamic>>[];
+      await genkitWith(reasoningClient(captured)).generate(
+        model: openAI.model('o1-mini'),
+        prompt: 'hi',
+        config: OpenAIChatOptions(reasoningEffort: 'low'),
       );
+
+      expect(captured.single['reasoning_effort'], 'low');
     });
 
     test('an uncurated model is left to OpenAI to judge', () async {
@@ -216,7 +216,7 @@ void main() {
 
       await expectLater(
         genkitWith(reasoningClient(captured)).generate(
-          model: openAI.model('o4-mini'),
+          model: openAI.model('gpt-5.6-sol'),
           prompt: 'hi',
           config: OpenAIChatOptions(version: 'gpt-4o', reasoningEffort: 'high'),
         ),
@@ -229,10 +229,13 @@ void main() {
       await genkitWith(reasoningClient(captured)).generate(
         model: openAI.model('gpt-4o'),
         prompt: 'hi',
-        config: OpenAIChatOptions(version: 'o3', reasoningEffort: 'high'),
+        config: OpenAIChatOptions(
+          version: 'gpt-5.6-sol',
+          reasoningEffort: 'high',
+        ),
       );
 
-      expect(captured.single['model'], 'o3');
+      expect(captured.single['model'], 'gpt-5.6-sol');
       expect(captured.single['reasoning_effort'], 'high');
     });
 
@@ -340,7 +343,7 @@ void main() {
     test('an unknown level is the caller\'s mistake', () async {
       await expectLater(
         genkitWith(reasoningClient([])).generate(
-          model: openAI.model('o4-mini'),
+          model: openAI.model('gpt-5.6-sol'),
           prompt: 'hi',
           config: OpenAIChatOptions(reasoningEffort: 'extreme'),
         ),
@@ -395,7 +398,7 @@ void main() {
             {'type': 'reasoning.text', 'text': 'then second'},
           ],
         ),
-      ).generate(model: openAI.model('o4-mini'), prompt: 'think');
+      ).generate(model: openAI.model('gpt-5.6-sol'), prompt: 'think');
 
       // Entries are slices of one trace, so they are joined, not picked
       // between.
@@ -411,11 +414,46 @@ void main() {
             {'type': 'reasoning.summary', 'summary': 'weighed both options'},
           ],
         ),
-      ).generate(model: openAI.model('o4-mini'), prompt: 'think');
+      ).generate(model: openAI.model('gpt-5.6-sol'), prompt: 'think');
 
       // A ReasoningPart is meant to be read, and the payload is base64 only
       // the provider can open.
       expect(reasoningOf(response), 'weighed both options');
+    });
+
+    test('a signed gateway entry is read as plain text, as before', () async {
+      // Signatures are only kept, and signature-only entries only turned into
+      // parts, for a provider that replays its reasoning (Mistral). Anything
+      // else reads reasoning_details exactly as it always has.
+      final response = await genkitWith(
+        reasoningClient(
+          [],
+          reasoningDetails: [
+            {'type': 'reasoning.text', 'text': 'weighed it', 'signature': 's1'},
+            {'type': 'reasoning.text', 'text': '', 'signature': 's2'},
+          ],
+        ),
+        baseUrl: 'https://openrouter.ai/api/v1',
+      ).generate(model: openAI.model('openrouter/some-reasoner'), prompt: 'hi');
+
+      final reasoning = response.message!.content.where((p) => p.isReasoning);
+      expect(reasoning.single.reasoning, 'weighed it');
+      expect(reasoning.single.metadata, isNull);
+    });
+
+    test('a signature-only gateway entry produces no part', () async {
+      final response = await genkitWith(
+        reasoningClient(
+          [],
+          reasoningDetails: [
+            {'type': 'reasoning.text', 'text': '', 'signature': 's1'},
+          ],
+        ),
+        baseUrl: 'https://openrouter.ai/api/v1',
+      ).generate(model: openAI.model('openrouter/some-reasoner'), prompt: 'hi');
+
+      expect(response.message!.content.any((p) => p.isReasoning), isFalse);
+      expect(response.text, 'the answer');
     });
   });
 
@@ -514,6 +552,45 @@ void main() {
 
       expect(chunks.first.first.isReasoning, isTrue);
       expect(chunks.first.first.reasoning, 'thinking aloud');
+    });
+
+    test('a signature-only gateway delta streams nothing', () async {
+      Map<String, dynamic> frame(Map<String, dynamic> delta, [String? end]) => {
+        'id': 'c',
+        'object': 'chat.completion.chunk',
+        'created': 0,
+        'model': 'openrouter/some-reasoner',
+        'choices': [
+          {'index': 0, 'delta': delta, 'finish_reason': end},
+        ],
+      };
+      final frames = [
+        jsonEncode(
+          frame({
+            'reasoning_details': [
+              {'type': 'reasoning.text', 'text': '', 'signature': 's1'},
+            ],
+          }),
+        ),
+        jsonEncode(frame({'content': 'the answer'}, 'stop')),
+      ];
+
+      final chunks = <List<Part>>[];
+      final stream =
+          genkitWith(
+            reasoningClient([], sseFrames: frames),
+            baseUrl: 'https://openrouter.ai/api/v1',
+          ).generateStream(
+            model: openAI.model('openrouter/some-reasoner'),
+            prompt: 'hi',
+          );
+      await for (final chunk in stream) {
+        chunks.add(chunk.content);
+      }
+      final response = await stream.onResult;
+
+      expect(chunks.expand((c) => c).any((p) => p.isReasoning), isFalse);
+      expect(response.message!.content.any((p) => p.isReasoning), isFalse);
     });
   });
 }
