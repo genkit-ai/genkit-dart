@@ -698,7 +698,21 @@ sdk.ImageMediaType _requireImageMediaType(String? mimeType) {
 
 /// Converts a Genkit [ToolDefinition] to an Anthropic [sdk.ToolDefinition].
 sdk.ToolDefinition toAnthropicTool(ToolDefinition t) {
-  final schema = Map<String, dynamic>.from(t.inputSchema?.flatten() ?? {});
+  // A recursive schema cannot be inlined, so it keeps its `$defs` and has
+  // its root definition promoted. One whose `$ref`s do not resolve, such as
+  // a raw MCP tool schema, is sent as authored.
+  final input = t.inputSchema;
+  Map<String, Object?> flat;
+  try {
+    flat = input?.flattenOrPromoteRoot() ?? {};
+  } on FormatException catch (e) {
+    _logger.fine(
+      'Tool "${t.name}" has an input schema whose \$refs do not resolve, '
+      'so it is sent as authored: $e',
+    );
+    flat = input!;
+  }
+  final schema = Map<String, dynamic>.from(flat);
   if (!schema.containsKey('type')) {
     schema['type'] = 'object';
   }
