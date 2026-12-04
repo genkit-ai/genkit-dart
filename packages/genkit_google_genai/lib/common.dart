@@ -62,6 +62,7 @@ export 'src/known_models.dart'
     show
         GeminiModelFamily,
         GeminiModelStage,
+        geminiTranscribeSupports,
         geminiTtsSupports,
         geminiVideoSupports,
         knownGeminiModels;

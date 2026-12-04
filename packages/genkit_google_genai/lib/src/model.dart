@@ -17,8 +17,9 @@ import 'package:schemantic/schemantic.dart';
 part 'model.g.dart';
 
 // The Gemini option types (GeminiOptions, GeminiTtsOptions,
-// GeminiImageOptions, GeminiVideoOptions) repeat the same fields: the schema
-// generator has no inheritance. Keep the shared fields identical in all four
+// GeminiImageOptions, GeminiVideoOptions, GeminiTranscribeOptions) repeat the
+// same fields: the schema generator has no inheritance. Keep the shared fields
+// identical in all of them
 // (same order, same annotations); each type then adds its own fields at the
 // end. The JS plugin has one schema per family the same way
 // (GeminiConfigSchema and its `.extend(...)`s).
@@ -175,11 +176,13 @@ abstract class $GeminiThinkingConfig {
   int? get thinkingBudget;
 
   @StringField(
-    enumValues: ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'],
+    enumValues: ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH'],
     description:
-        'For Gemini 3.0 - Indicates the thinking level. A higher level '
-        'is associated with more detailed thinking, which is needed for solving '
-        'more complex tasks.',
+        'For Gemini 3.0 and later - Indicates the thinking level. A higher '
+        'level is associated with more detailed thinking, which is needed for '
+        'solving more complex tasks. Supported levels depend on the model '
+        '(e.g. XHIGH on gemini-4-neon and gemini-4-hydrogen; no MINIMAL on '
+        'Gemini 4 models).',
   )
   String? get thinkingLevel;
 }
@@ -412,7 +415,7 @@ abstract class $GeminiImageOptions {
   $GeminiImageConfig? get imageConfig;
 }
 
-/// Options for video generation models such as gemini-omni-1.1-flash.
+/// Options for video generation models such as gemini-omni-1.2-flash.
 /// See https://ai.google.dev/gemini-api/docs/omni
 @Schema()
 abstract class $GeminiVideoOptions {
@@ -521,6 +524,116 @@ abstract class $GeminiVideoOptions {
   // Video only.
   $GeminiVideoFormat? get videoFormat;
   $GeminiVideoConfig? get videoConfig;
+}
+
+/// Options for speech-to-text models such as gemini-3.5-transcribe.
+/// See https://ai.google.dev/gemini-api/docs/transcribe
+@Schema()
+abstract class $GeminiTranscribeOptions {
+  String? get apiKey;
+  // TODO: Add apiVersion, baseUrl
+  // String? get apiVersion;
+  // String? get baseUrl;
+
+  List<$GeminiSafetySettings>? get safetySettings;
+
+  bool? get codeExecution;
+  $GeminiFunctionCallingConfig? get functionCallingConfig;
+  $GeminiThinkingConfig? get thinkingConfig;
+  List<String>? get responseModalities;
+
+  // Retrieval
+  $GeminiGoogleSearch? get googleSearch;
+  $GeminiFileSearch? get fileSearch;
+  $GeminiUrlContext? get urlContext;
+  $GeminiRetrievalConfig? get retrievalConfig;
+
+  @Field(
+    description:
+        'Built-in tools as maps, for tools without an option of their own '
+        "(e.g. `{'googleMaps': {}}`, `{'urlContext': {}}`). A map with a "
+        "`type` (e.g. `{'type': 'google_search'}`) is passed through to "
+        'models called through the Interactions API.',
+  )
+  List<Map<String, dynamic>>? get tools;
+
+  @DoubleField(minimum: 0.0, maximum: 2.0)
+  double? get temperature;
+
+  @DoubleField(minimum: 0.0, maximum: 1.0)
+  double? get topP;
+
+  int? get topK;
+  int? get candidateCount;
+  List<String>? get stopSequences;
+  int? get maxOutputTokens;
+
+  String? get responseMimeType;
+  bool? get responseLogprobs;
+  int? get logprobs;
+  double? get presencePenalty;
+  double? get frequencyPenalty;
+  int? get seed;
+
+  $GeminiSpeechConfig? get speechConfig;
+
+  @StringField(
+    description:
+        'Service tier for the Gemini API: standard, flex or priority. '
+        'Other values are sent as given.',
+  )
+  String? get serviceTier;
+
+  @StringField(
+    description:
+        'The ID of the previous interaction, if any. Requires store: true. '
+        'Only used by models called through the Interactions API.',
+  )
+  String? get previousInteractionId;
+
+  @Field(
+    description:
+        'Interactions API models: whether to store the interaction for later '
+        'retrieval (defaults to false). generateContent models: whether the '
+        "server logs the request for the API key's project; sent only when "
+        "set (otherwise the project's logging setting applies).",
+  )
+  bool? get store;
+
+  // vertexAI only (the googleAI plugin ignores them with a warning).
+  @StringField(
+    description:
+        'vertexAI only. The Google Cloud location for this request (e.g. '
+        'global, us, us-central1); overrides the plugin location.',
+  )
+  String? get location;
+
+  @Field(
+    description:
+        'vertexAI only. Key-value labels to attach to the request for cost '
+        'tracking.',
+  )
+  Map<String, String>? get labels;
+
+  @Field(
+    description:
+        'vertexAI only. Retrieve from a Vertex AI Search data store for '
+        'grounding generative responses.',
+  )
+  $GeminiVertexRetrieval? get vertexRetrieval;
+
+  @StringField(
+    enumValues: ['priority', 'priority-only', 'flex', 'flex-only'],
+    description:
+        'vertexAI only. PayGo consumption options. Priority provides more '
+        'consistent performance than Standard PayGo. Flex is a '
+        'cost-effective option for non-critical workloads. The "-only" '
+        'options use only PayGo and no Provisioned Throughput.',
+  )
+  String? get payGo;
+
+  // Transcribe only.
+  $GeminiTranscriptionConfig? get transcriptionConfig;
 }
 
 @Schema(description: 'Speech generation config')
@@ -703,6 +816,15 @@ abstract class $GeminiVideoFormat {
         'Required when delivery is "uri".',
   )
   String? get gcsUri;
+
+  @StringField(
+    description:
+        'Length of the generated video in whole seconds, e.g. "8s". Defaults '
+        'to 10s. Supported range depends on the model (gemini-omni-1.2-flash: '
+        '3s to 15s, 3s to 10s for first and last frame interpolation and '
+        'extension).',
+  )
+  String? get duration;
 }
 
 @Schema(description: 'Video generation settings.')
@@ -715,6 +837,36 @@ abstract class $GeminiVideoConfig {
         'it when prompting alone does not give the intended mode.',
   )
   String? get task;
+}
+
+@Schema(description: 'Speech recognition settings.')
+abstract class $GeminiTranscriptionConfig {
+  @Field(
+    description:
+        'BCP-47 language codes of the audio (e.g. ["en-US"]). If not set or '
+        'empty, the language is detected automatically.',
+  )
+  List<String>? get languageCodes;
+
+  @Field(
+    description:
+        'Terms, acronyms or names to bias recognition toward (up to 1,000). '
+        'Not combinable with speaker diarization or word timestamps.',
+  )
+  List<String>? get customVocabulary;
+
+  // A string or a map, as the API takes either (like AntigravityOptions
+  // .environment): a typed object field couldn't hold "smart".
+  @Field(
+    description:
+        'Transcription mode: "verbatim" (the default) or "smart" (removes '
+        'disfluencies, applies formatting and voice editing), or a map with '
+        'options: {"type": "smart", "sourceText": "..."} or {"type": '
+        '"verbatim", "timestampGranularities": ["word"], "diarizationMode": '
+        '"speaker"}. Word timestamps and speaker labels come back as '
+        'word_info annotations in the text part metadata.',
+  )
+  Object? get mode;
 }
 
 /// Options for the Lyria music generation models (e.g. lyria-3.5).

@@ -1057,7 +1057,7 @@ extension type ImageConfig.fromJson(Map<String, Object?> json) {
   String? get imageSize => json['image_size'] as String?;
 }
 
-/// The configuration for video generation (e.g. gemini-omni-1.1-flash).
+/// The configuration for video generation (e.g. gemini-omni-1.2-flash).
 extension type VideoConfig.fromJson(Map<String, Object?> json) {
   VideoConfig({String? task}) : this.fromJson({'task': ?task});
 

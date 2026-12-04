@@ -513,6 +513,34 @@ void main(List<String> args) async {
     },
   );
 
+  // Thinking levels (Interactions models have no thinking budget).
+  // gemini-4-hydrogen (like gemini-4-neon) supports XHIGH as well; Gemini 4
+  // models don't support MINIMAL.
+  ai.defineFlow(
+    name: 'thinkingLevel',
+    inputSchema: .string(defaultValue: 'XHIGH'),
+    outputSchema: Message.$schema,
+    fn: (level, _) async {
+      final response = await ai.generate(
+        model: vertexAI.gemini('gemini-4-hydrogen'),
+        prompt:
+            'Alice, Bob, and Carol each live in a different house on the '
+            'same street: red, green, and blue. The person who lives in the '
+            'red house owns a cat. Bob does not live in the green house. '
+            'Carol owns a dog. The green house is to the left of the red '
+            'house. Alice does not own a cat. The person in the blue house '
+            'owns a fish. Who lives in each house, and what pet do they own?',
+        config: GeminiOptions(
+          thinkingConfig: GeminiThinkingConfig(
+            thinkingLevel: level,
+            includeThoughts: true,
+          ),
+        ),
+      );
+      return response.message!;
+    },
+  );
+
   // Image generation with Nano Banana 2.1 (generateContent). It doesn't
   // support seed, topK, logprobs, temperature or topP.
   ai.defineFlow(
@@ -547,7 +575,7 @@ void main(List<String> args) async {
     outputSchema: Media.$schema,
     fn: (prompt, _) async {
       final response = await ai.generate(
-        model: vertexAI.geminiVideo('gemini-omni-1.1-flash-preview'),
+        model: vertexAI.geminiVideo('gemini-omni-1.2-flash'),
         prompt: prompt,
         config: GeminiVideoOptions(
           videoFormat: GeminiVideoFormat(

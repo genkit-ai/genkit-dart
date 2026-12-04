@@ -842,8 +842,8 @@ base class _GeminiThinkingConfigTypeFactory
         'thinkingLevel': <String, Object?>{
           'type': 'string',
           'description':
-              'For Gemini 3.0 - Indicates the thinking level. A higher level is associated with more detailed thinking, which is needed for solving more complex tasks.',
-          'enum': ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'],
+              'For Gemini 3.0 and later - Indicates the thinking level. A higher level is associated with more detailed thinking, which is needed for solving more complex tasks. Supported levels depend on the model (e.g. XHIGH on gemini-4-neon and gemini-4-hydrogen; no MINIMAL on Gemini 4 models).',
+          'enum': ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH'],
         },
       },
     },
@@ -2294,7 +2294,7 @@ base class _GeminiImageOptionsTypeFactory
   );
 }
 
-/// Options for video generation models such as gemini-omni-1.1-flash.
+/// Options for video generation models such as gemini-omni-1.2-flash.
 /// See https://ai.google.dev/gemini-api/docs/omni
 base class GeminiVideoOptions {
   /// Creates a [GeminiVideoOptions] from a JSON map.
@@ -2959,6 +2959,657 @@ base class _GeminiVideoOptionsTypeFactory
       GeminiVertexRetrieval.$schema,
       GeminiVideoFormat.$schema,
       GeminiVideoConfig.$schema,
+    ],
+  );
+}
+
+/// Options for speech-to-text models such as gemini-3.5-transcribe.
+/// See https://ai.google.dev/gemini-api/docs/transcribe
+base class GeminiTranscribeOptions {
+  /// Creates a [GeminiTranscribeOptions] from a JSON map.
+  factory GeminiTranscribeOptions.fromJson(Map<String, dynamic> json) =>
+      $schema.parse(json);
+
+  GeminiTranscribeOptions._(this._json);
+
+  GeminiTranscribeOptions({
+    String? apiKey,
+    List<GeminiSafetySettings>? safetySettings,
+    bool? codeExecution,
+    GeminiFunctionCallingConfig? functionCallingConfig,
+    GeminiThinkingConfig? thinkingConfig,
+    List<String>? responseModalities,
+    GeminiGoogleSearch? googleSearch,
+    GeminiFileSearch? fileSearch,
+    GeminiUrlContext? urlContext,
+    GeminiRetrievalConfig? retrievalConfig,
+    List<Map<String, dynamic>>? tools,
+    double? temperature,
+    double? topP,
+    int? topK,
+    int? candidateCount,
+    List<String>? stopSequences,
+    int? maxOutputTokens,
+    String? responseMimeType,
+    bool? responseLogprobs,
+    int? logprobs,
+    double? presencePenalty,
+    double? frequencyPenalty,
+    int? seed,
+    GeminiSpeechConfig? speechConfig,
+    String? serviceTier,
+    String? previousInteractionId,
+    bool? store,
+    String? location,
+    Map<String, String>? labels,
+    GeminiVertexRetrieval? vertexRetrieval,
+    String? payGo,
+    GeminiTranscriptionConfig? transcriptionConfig,
+  }) {
+    _json = {
+      'apiKey': ?apiKey,
+      'safetySettings': ?safetySettings?.map((e) => e.toJson()).toList(),
+      'codeExecution': ?codeExecution,
+      'functionCallingConfig': ?functionCallingConfig?.toJson(),
+      'thinkingConfig': ?thinkingConfig?.toJson(),
+      'responseModalities': ?responseModalities,
+      'googleSearch': ?googleSearch?.toJson(),
+      'fileSearch': ?fileSearch?.toJson(),
+      'urlContext': ?urlContext?.toJson(),
+      'retrievalConfig': ?retrievalConfig?.toJson(),
+      'tools': ?tools,
+      'temperature': ?temperature,
+      'topP': ?topP,
+      'topK': ?topK,
+      'candidateCount': ?candidateCount,
+      'stopSequences': ?stopSequences,
+      'maxOutputTokens': ?maxOutputTokens,
+      'responseMimeType': ?responseMimeType,
+      'responseLogprobs': ?responseLogprobs,
+      'logprobs': ?logprobs,
+      'presencePenalty': ?presencePenalty,
+      'frequencyPenalty': ?frequencyPenalty,
+      'seed': ?seed,
+      'speechConfig': ?speechConfig?.toJson(),
+      'serviceTier': ?serviceTier,
+      'previousInteractionId': ?previousInteractionId,
+      'store': ?store,
+      'location': ?location,
+      'labels': ?labels,
+      'vertexRetrieval': ?vertexRetrieval?.toJson(),
+      'payGo': ?payGo,
+      'transcriptionConfig': ?transcriptionConfig?.toJson(),
+    };
+  }
+
+  late final Map<String, dynamic> _json;
+
+  /// The JSON schema and type descriptor for [GeminiTranscribeOptions].
+  static const SchemanticType<GeminiTranscribeOptions> $schema =
+      _GeminiTranscribeOptionsTypeFactory();
+
+  String? get apiKey {
+    return _json['apiKey'] as String?;
+  }
+
+  set apiKey(String? value) {
+    if (value == null) {
+      _json.remove('apiKey');
+    } else {
+      _json['apiKey'] = value;
+    }
+  }
+
+  List<GeminiSafetySettings>? get safetySettings {
+    return (_json['safetySettings'] as List?)
+        ?.map((e) => GeminiSafetySettings.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  set safetySettings(List<GeminiSafetySettings>? value) {
+    if (value == null) {
+      _json.remove('safetySettings');
+    } else {
+      _json['safetySettings'] = value.map((e) => e.toJson()).toList();
+    }
+  }
+
+  bool? get codeExecution {
+    return _json['codeExecution'] as bool?;
+  }
+
+  set codeExecution(bool? value) {
+    if (value == null) {
+      _json.remove('codeExecution');
+    } else {
+      _json['codeExecution'] = value;
+    }
+  }
+
+  GeminiFunctionCallingConfig? get functionCallingConfig {
+    return _json['functionCallingConfig'] == null
+        ? null
+        : GeminiFunctionCallingConfig.fromJson(
+            _json['functionCallingConfig'] as Map<String, dynamic>,
+          );
+  }
+
+  set functionCallingConfig(GeminiFunctionCallingConfig? value) {
+    if (value == null) {
+      _json.remove('functionCallingConfig');
+    } else {
+      _json['functionCallingConfig'] = value.toJson();
+    }
+  }
+
+  GeminiThinkingConfig? get thinkingConfig {
+    return _json['thinkingConfig'] == null
+        ? null
+        : GeminiThinkingConfig.fromJson(
+            _json['thinkingConfig'] as Map<String, dynamic>,
+          );
+  }
+
+  set thinkingConfig(GeminiThinkingConfig? value) {
+    if (value == null) {
+      _json.remove('thinkingConfig');
+    } else {
+      _json['thinkingConfig'] = value.toJson();
+    }
+  }
+
+  List<String>? get responseModalities {
+    return (_json['responseModalities'] as List?)?.cast<String>();
+  }
+
+  set responseModalities(List<String>? value) {
+    if (value == null) {
+      _json.remove('responseModalities');
+    } else {
+      _json['responseModalities'] = value;
+    }
+  }
+
+  GeminiGoogleSearch? get googleSearch {
+    return _json['googleSearch'] == null
+        ? null
+        : GeminiGoogleSearch.fromJson(
+            _json['googleSearch'] as Map<String, dynamic>,
+          );
+  }
+
+  set googleSearch(GeminiGoogleSearch? value) {
+    if (value == null) {
+      _json.remove('googleSearch');
+    } else {
+      _json['googleSearch'] = value.toJson();
+    }
+  }
+
+  GeminiFileSearch? get fileSearch {
+    return _json['fileSearch'] == null
+        ? null
+        : GeminiFileSearch.fromJson(
+            _json['fileSearch'] as Map<String, dynamic>,
+          );
+  }
+
+  set fileSearch(GeminiFileSearch? value) {
+    if (value == null) {
+      _json.remove('fileSearch');
+    } else {
+      _json['fileSearch'] = value.toJson();
+    }
+  }
+
+  GeminiUrlContext? get urlContext {
+    return _json['urlContext'] == null
+        ? null
+        : GeminiUrlContext.fromJson(
+            _json['urlContext'] as Map<String, dynamic>,
+          );
+  }
+
+  set urlContext(GeminiUrlContext? value) {
+    if (value == null) {
+      _json.remove('urlContext');
+    } else {
+      _json['urlContext'] = value.toJson();
+    }
+  }
+
+  GeminiRetrievalConfig? get retrievalConfig {
+    return _json['retrievalConfig'] == null
+        ? null
+        : GeminiRetrievalConfig.fromJson(
+            _json['retrievalConfig'] as Map<String, dynamic>,
+          );
+  }
+
+  set retrievalConfig(GeminiRetrievalConfig? value) {
+    if (value == null) {
+      _json.remove('retrievalConfig');
+    } else {
+      _json['retrievalConfig'] = value.toJson();
+    }
+  }
+
+  List<Map<String, dynamic>>? get tools {
+    return (_json['tools'] as List?)?.cast<Map<String, dynamic>>();
+  }
+
+  set tools(List<Map<String, dynamic>>? value) {
+    if (value == null) {
+      _json.remove('tools');
+    } else {
+      _json['tools'] = value;
+    }
+  }
+
+  double? get temperature {
+    return (_json['temperature'] as num?)?.toDouble();
+  }
+
+  set temperature(double? value) {
+    if (value == null) {
+      _json.remove('temperature');
+    } else {
+      _json['temperature'] = value;
+    }
+  }
+
+  double? get topP {
+    return (_json['topP'] as num?)?.toDouble();
+  }
+
+  set topP(double? value) {
+    if (value == null) {
+      _json.remove('topP');
+    } else {
+      _json['topP'] = value;
+    }
+  }
+
+  int? get topK {
+    return (_json['topK'] as num?)?.toInt();
+  }
+
+  set topK(int? value) {
+    if (value == null) {
+      _json.remove('topK');
+    } else {
+      _json['topK'] = value;
+    }
+  }
+
+  int? get candidateCount {
+    return (_json['candidateCount'] as num?)?.toInt();
+  }
+
+  set candidateCount(int? value) {
+    if (value == null) {
+      _json.remove('candidateCount');
+    } else {
+      _json['candidateCount'] = value;
+    }
+  }
+
+  List<String>? get stopSequences {
+    return (_json['stopSequences'] as List?)?.cast<String>();
+  }
+
+  set stopSequences(List<String>? value) {
+    if (value == null) {
+      _json.remove('stopSequences');
+    } else {
+      _json['stopSequences'] = value;
+    }
+  }
+
+  int? get maxOutputTokens {
+    return (_json['maxOutputTokens'] as num?)?.toInt();
+  }
+
+  set maxOutputTokens(int? value) {
+    if (value == null) {
+      _json.remove('maxOutputTokens');
+    } else {
+      _json['maxOutputTokens'] = value;
+    }
+  }
+
+  String? get responseMimeType {
+    return _json['responseMimeType'] as String?;
+  }
+
+  set responseMimeType(String? value) {
+    if (value == null) {
+      _json.remove('responseMimeType');
+    } else {
+      _json['responseMimeType'] = value;
+    }
+  }
+
+  bool? get responseLogprobs {
+    return _json['responseLogprobs'] as bool?;
+  }
+
+  set responseLogprobs(bool? value) {
+    if (value == null) {
+      _json.remove('responseLogprobs');
+    } else {
+      _json['responseLogprobs'] = value;
+    }
+  }
+
+  int? get logprobs {
+    return (_json['logprobs'] as num?)?.toInt();
+  }
+
+  set logprobs(int? value) {
+    if (value == null) {
+      _json.remove('logprobs');
+    } else {
+      _json['logprobs'] = value;
+    }
+  }
+
+  double? get presencePenalty {
+    return (_json['presencePenalty'] as num?)?.toDouble();
+  }
+
+  set presencePenalty(double? value) {
+    if (value == null) {
+      _json.remove('presencePenalty');
+    } else {
+      _json['presencePenalty'] = value;
+    }
+  }
+
+  double? get frequencyPenalty {
+    return (_json['frequencyPenalty'] as num?)?.toDouble();
+  }
+
+  set frequencyPenalty(double? value) {
+    if (value == null) {
+      _json.remove('frequencyPenalty');
+    } else {
+      _json['frequencyPenalty'] = value;
+    }
+  }
+
+  int? get seed {
+    return (_json['seed'] as num?)?.toInt();
+  }
+
+  set seed(int? value) {
+    if (value == null) {
+      _json.remove('seed');
+    } else {
+      _json['seed'] = value;
+    }
+  }
+
+  GeminiSpeechConfig? get speechConfig {
+    return _json['speechConfig'] == null
+        ? null
+        : GeminiSpeechConfig.fromJson(
+            _json['speechConfig'] as Map<String, dynamic>,
+          );
+  }
+
+  set speechConfig(GeminiSpeechConfig? value) {
+    if (value == null) {
+      _json.remove('speechConfig');
+    } else {
+      _json['speechConfig'] = value.toJson();
+    }
+  }
+
+  String? get serviceTier {
+    return _json['serviceTier'] as String?;
+  }
+
+  set serviceTier(String? value) {
+    if (value == null) {
+      _json.remove('serviceTier');
+    } else {
+      _json['serviceTier'] = value;
+    }
+  }
+
+  String? get previousInteractionId {
+    return _json['previousInteractionId'] as String?;
+  }
+
+  set previousInteractionId(String? value) {
+    if (value == null) {
+      _json.remove('previousInteractionId');
+    } else {
+      _json['previousInteractionId'] = value;
+    }
+  }
+
+  bool? get store {
+    return _json['store'] as bool?;
+  }
+
+  set store(bool? value) {
+    if (value == null) {
+      _json.remove('store');
+    } else {
+      _json['store'] = value;
+    }
+  }
+
+  String? get location {
+    return _json['location'] as String?;
+  }
+
+  set location(String? value) {
+    if (value == null) {
+      _json.remove('location');
+    } else {
+      _json['location'] = value;
+    }
+  }
+
+  Map<String, String>? get labels {
+    return (_json['labels'] as Map?)?.cast<String, String>();
+  }
+
+  set labels(Map<String, String>? value) {
+    if (value == null) {
+      _json.remove('labels');
+    } else {
+      _json['labels'] = value;
+    }
+  }
+
+  GeminiVertexRetrieval? get vertexRetrieval {
+    return _json['vertexRetrieval'] == null
+        ? null
+        : GeminiVertexRetrieval.fromJson(
+            _json['vertexRetrieval'] as Map<String, dynamic>,
+          );
+  }
+
+  set vertexRetrieval(GeminiVertexRetrieval? value) {
+    if (value == null) {
+      _json.remove('vertexRetrieval');
+    } else {
+      _json['vertexRetrieval'] = value.toJson();
+    }
+  }
+
+  String? get payGo {
+    return _json['payGo'] as String?;
+  }
+
+  set payGo(String? value) {
+    if (value == null) {
+      _json.remove('payGo');
+    } else {
+      _json['payGo'] = value;
+    }
+  }
+
+  GeminiTranscriptionConfig? get transcriptionConfig {
+    return _json['transcriptionConfig'] == null
+        ? null
+        : GeminiTranscriptionConfig.fromJson(
+            _json['transcriptionConfig'] as Map<String, dynamic>,
+          );
+  }
+
+  set transcriptionConfig(GeminiTranscriptionConfig? value) {
+    if (value == null) {
+      _json.remove('transcriptionConfig');
+    } else {
+      _json['transcriptionConfig'] = value.toJson();
+    }
+  }
+
+  @override
+  String toString() {
+    return _json.toString();
+  }
+
+  /// Serializes this [GeminiTranscribeOptions] to a JSON map.
+  Map<String, dynamic> toJson() {
+    return _json;
+  }
+}
+
+base class _GeminiTranscribeOptionsTypeFactory
+    extends SchemanticType<GeminiTranscribeOptions> {
+  const _GeminiTranscribeOptionsTypeFactory();
+
+  @override
+  GeminiTranscribeOptions parse(Object? json) {
+    return GeminiTranscribeOptions._(json as Map<String, dynamic>);
+  }
+
+  @override
+  JsonSchemaMetadata get schemaMetadata => JsonSchemaMetadata(
+    name: 'GeminiTranscribeOptions',
+    definition: <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'apiKey': <String, Object?>{'type': 'string'},
+        'safetySettings': <String, Object?>{
+          'type': 'array',
+          'items': <String, Object?>{r'$ref': r'#/$defs/GeminiSafetySettings'},
+        },
+        'codeExecution': <String, Object?>{'type': 'boolean'},
+        'functionCallingConfig': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiFunctionCallingConfig',
+        },
+        'thinkingConfig': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiThinkingConfig',
+        },
+        'responseModalities': <String, Object?>{
+          'type': 'array',
+          'items': <String, Object?>{'type': 'string'},
+        },
+        'googleSearch': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiGoogleSearch',
+        },
+        'fileSearch': <String, Object?>{r'$ref': r'#/$defs/GeminiFileSearch'},
+        'urlContext': <String, Object?>{r'$ref': r'#/$defs/GeminiUrlContext'},
+        'retrievalConfig': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiRetrievalConfig',
+        },
+        'tools': <String, Object?>{
+          'type': 'array',
+          'description':
+              'Built-in tools as maps, for tools without an option of their own (e.g. `{\'googleMaps\': {}}`, `{\'urlContext\': {}}`). A map with a `type` (e.g. `{\'type\': \'google_search\'}`) is passed through to models called through the Interactions API.',
+          'items': <String, Object?>{
+            'type': 'object',
+            'additionalProperties': <String, Object?>{},
+          },
+        },
+        'temperature': <String, Object?>{
+          'type': 'number',
+          'minimum': 0.0,
+          'maximum': 2.0,
+        },
+        'topP': <String, Object?>{
+          'type': 'number',
+          'minimum': 0.0,
+          'maximum': 1.0,
+        },
+        'topK': <String, Object?>{'type': 'integer'},
+        'candidateCount': <String, Object?>{'type': 'integer'},
+        'stopSequences': <String, Object?>{
+          'type': 'array',
+          'items': <String, Object?>{'type': 'string'},
+        },
+        'maxOutputTokens': <String, Object?>{'type': 'integer'},
+        'responseMimeType': <String, Object?>{'type': 'string'},
+        'responseLogprobs': <String, Object?>{'type': 'boolean'},
+        'logprobs': <String, Object?>{'type': 'integer'},
+        'presencePenalty': <String, Object?>{'type': 'number'},
+        'frequencyPenalty': <String, Object?>{'type': 'number'},
+        'seed': <String, Object?>{'type': 'integer'},
+        'speechConfig': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiSpeechConfig',
+        },
+        'serviceTier': <String, Object?>{
+          'type': 'string',
+          'description':
+              'Service tier for the Gemini API: standard, flex or priority. Other values are sent as given.',
+        },
+        'previousInteractionId': <String, Object?>{
+          'type': 'string',
+          'description':
+              'The ID of the previous interaction, if any. Requires store: true. Only used by models called through the Interactions API.',
+        },
+        'store': <String, Object?>{
+          'type': 'boolean',
+          'description':
+              'Interactions API models: whether to store the interaction for later retrieval (defaults to false). generateContent models: whether the server logs the request for the API key\'s project; sent only when set (otherwise the project\'s logging setting applies).',
+        },
+        'location': <String, Object?>{
+          'type': 'string',
+          'description':
+              'vertexAI only. The Google Cloud location for this request (e.g. global, us, us-central1); overrides the plugin location.',
+        },
+        'labels': <String, Object?>{
+          'type': 'object',
+          'description':
+              'vertexAI only. Key-value labels to attach to the request for cost tracking.',
+          'additionalProperties': <String, Object?>{'type': 'string'},
+        },
+        'vertexRetrieval': <String, Object?>{
+          'description':
+              'vertexAI only. Retrieve from a Vertex AI Search data store for grounding generative responses.',
+          'allOf': [
+            <String, Object?>{r'$ref': r'#/$defs/GeminiVertexRetrieval'},
+          ],
+        },
+        'payGo': <String, Object?>{
+          'type': 'string',
+          'description':
+              'vertexAI only. PayGo consumption options. Priority provides more consistent performance than Standard PayGo. Flex is a cost-effective option for non-critical workloads. The "-only" options use only PayGo and no Provisioned Throughput.',
+          'enum': ['priority', 'priority-only', 'flex', 'flex-only'],
+        },
+        'transcriptionConfig': <String, Object?>{
+          r'$ref': r'#/$defs/GeminiTranscriptionConfig',
+        },
+      },
+    },
+    dependencies: [
+      GeminiSafetySettings.$schema,
+      GeminiFunctionCallingConfig.$schema,
+      GeminiThinkingConfig.$schema,
+      GeminiGoogleSearch.$schema,
+      GeminiFileSearch.$schema,
+      GeminiUrlContext.$schema,
+      GeminiRetrievalConfig.$schema,
+      GeminiSpeechConfig.$schema,
+      GeminiVertexRetrieval.$schema,
+      GeminiTranscriptionConfig.$schema,
     ],
   );
 }
@@ -3982,12 +4633,14 @@ base class GeminiVideoFormat {
     String? resolution,
     String? delivery,
     String? gcsUri,
+    String? duration,
   }) {
     _json = {
       'aspectRatio': ?aspectRatio,
       'resolution': ?resolution,
       'delivery': ?delivery,
       'gcsUri': ?gcsUri,
+      'duration': ?duration,
     };
   }
 
@@ -4045,6 +4698,18 @@ base class GeminiVideoFormat {
     }
   }
 
+  String? get duration {
+    return _json['duration'] as String?;
+  }
+
+  set duration(String? value) {
+    if (value == null) {
+      _json.remove('duration');
+    } else {
+      _json['duration'] = value;
+    }
+  }
+
   @override
   String toString() {
     return _json.toString();
@@ -4091,6 +4756,11 @@ base class _GeminiVideoFormatTypeFactory
           'type': 'string',
           'description':
               'vertexAI only. The Cloud Storage URI to store the video in. Required when delivery is "uri".',
+        },
+        'duration': <String, Object?>{
+          'type': 'string',
+          'description':
+              'Length of the generated video in whole seconds, e.g. "8s". Defaults to 10s. Supported range depends on the model (gemini-omni-1.2-flash: 3s to 15s, 3s to 10s for first and last frame interpolation and extension).',
         },
       },
     },
@@ -4158,6 +4828,116 @@ base class _GeminiVideoConfigTypeFactory
           'type': 'string',
           'description':
               'The kind of generation: text_to_video, image_to_video, reference_to_video, edit or extend. If not set, the model infers it from the prompt and inputs. Setting it adds constraints, so only use it when prompting alone does not give the intended mode.',
+        },
+      },
+    },
+    dependencies: [],
+  );
+}
+
+base class GeminiTranscriptionConfig {
+  /// Creates a [GeminiTranscriptionConfig] from a JSON map.
+  factory GeminiTranscriptionConfig.fromJson(Map<String, dynamic> json) =>
+      $schema.parse(json);
+
+  GeminiTranscriptionConfig._(this._json);
+
+  GeminiTranscriptionConfig({
+    List<String>? languageCodes,
+    List<String>? customVocabulary,
+    Object? mode,
+  }) {
+    _json = {
+      'languageCodes': ?languageCodes,
+      'customVocabulary': ?customVocabulary,
+      'mode': ?mode,
+    };
+  }
+
+  late final Map<String, dynamic> _json;
+
+  /// The JSON schema and type descriptor for [GeminiTranscriptionConfig].
+  static const SchemanticType<GeminiTranscriptionConfig> $schema =
+      _GeminiTranscriptionConfigTypeFactory();
+
+  List<String>? get languageCodes {
+    return (_json['languageCodes'] as List?)?.cast<String>();
+  }
+
+  set languageCodes(List<String>? value) {
+    if (value == null) {
+      _json.remove('languageCodes');
+    } else {
+      _json['languageCodes'] = value;
+    }
+  }
+
+  List<String>? get customVocabulary {
+    return (_json['customVocabulary'] as List?)?.cast<String>();
+  }
+
+  set customVocabulary(List<String>? value) {
+    if (value == null) {
+      _json.remove('customVocabulary');
+    } else {
+      _json['customVocabulary'] = value;
+    }
+  }
+
+  Object? get mode {
+    return _json['mode'] as Object?;
+  }
+
+  set mode(Object? value) {
+    if (value == null) {
+      _json.remove('mode');
+    } else {
+      _json['mode'] = value;
+    }
+  }
+
+  @override
+  String toString() {
+    return _json.toString();
+  }
+
+  /// Serializes this [GeminiTranscriptionConfig] to a JSON map.
+  Map<String, dynamic> toJson() {
+    return _json;
+  }
+}
+
+base class _GeminiTranscriptionConfigTypeFactory
+    extends SchemanticType<GeminiTranscriptionConfig> {
+  const _GeminiTranscriptionConfigTypeFactory();
+
+  @override
+  GeminiTranscriptionConfig parse(Object? json) {
+    return GeminiTranscriptionConfig._(json as Map<String, dynamic>);
+  }
+
+  @override
+  JsonSchemaMetadata get schemaMetadata => JsonSchemaMetadata(
+    name: 'GeminiTranscriptionConfig',
+    definition: <String, Object?>{
+      'type': 'object',
+      'description': 'Speech recognition settings.',
+      'properties': <String, Object?>{
+        'languageCodes': <String, Object?>{
+          'type': 'array',
+          'description':
+              'BCP-47 language codes of the audio (e.g. ["en-US"]). If not set or empty, the language is detected automatically.',
+          'items': <String, Object?>{'type': 'string'},
+        },
+        'customVocabulary': <String, Object?>{
+          'type': 'array',
+          'description':
+              'Terms, acronyms or names to bias recognition toward (up to 1,000). Not combinable with speaker diarization or word timestamps.',
+          'items': <String, Object?>{'type': 'string'},
+        },
+        'mode': <String, Object?>{
+          'description':
+              'Transcription mode: "verbatim" (the default) or "smart" (removes disfluencies, applies formatting and voice editing), or a map with options: {"type": "smart", "sourceText": "..."} or {"type": "verbatim", "timestampGranularities": ["word"], "diarizationMode": "speaker"}. Word timestamps and speaker labels come back as word_info annotations in the text part metadata.',
         },
       },
     },
