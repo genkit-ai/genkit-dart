@@ -14,6 +14,7 @@
 
 import 'package:genkit/plugin.dart';
 
+import 'responses_models.dart';
 import 'utils.dart';
 
 // This catalog and its DeepSeek, xAI and embedder siblings are internal
@@ -84,6 +85,17 @@ const multimodalNoChatToolsSupports = <String, dynamic>{
   'constrained': true,
 };
 
+/// Models only the Responses API serves. Same capabilities as
+/// [multimodalSupports]: a system message goes to `instructions`.
+const responsesSupports = <String, dynamic>{
+  ..._chatCore,
+  'tools': true,
+  'toolChoice': true,
+  'media': true,
+  'output': ['text', 'json'],
+  'constrained': true,
+};
+
 /// Web search models: no function calling, no image input, and no
 /// `reasoning_effort`, but structured outputs.
 const searchSupports = <String, dynamic>{
@@ -136,11 +148,10 @@ enum OpenAIModelStage {
 /// [dynamicModelInfo] when it is absent here.
 ///
 /// Models OpenAI has shut down are absent, and resolve by name with
-/// [dynamicModelInfo] on any host. Two other kinds of model are deliberately
-/// absent. The "pro" tiers are served only by the Responses API, and this
-/// plugin speaks Chat Completions; [openAIChatCompletionsServes] keeps
-/// discovery from listing them either. Audio, image, realtime, transcription,
-/// embedding, and moderation models are not chat models.
+/// [dynamicModelInfo] on any host. Audio, image, realtime, transcription,
+/// embedding, and moderation models are deliberately absent: they are not
+/// chat models. Entries with [responsesSupports] are served only by the
+/// Responses API, and each is in `responsesOnlyModels`.
 ///
 /// Per-model behaviour beyond capabilities belongs on this enum as another
 /// field rather than in a name-matching branch at the call site — that is what
@@ -326,6 +337,36 @@ enum KnownOpenAIModel {
     snapshots: ['o3-2025-04-16'],
     stage: OpenAIModelStage.deprecated,
     reasons: true,
+  ),
+
+  // Served only by the Responses API. gpt-5.3-codex shuts down 2027-04-01.
+  gpt55Pro(
+    'gpt-5.5-pro',
+    'OpenAI GPT-5.5 pro',
+    responsesSupports,
+    snapshots: ['gpt-5.5-pro-2026-04-23'],
+    reasons: true,
+  ),
+  gpt54Pro(
+    'gpt-5.4-pro',
+    'OpenAI GPT-5.4 pro',
+    responsesSupports,
+    snapshots: ['gpt-5.4-pro-2026-03-05'],
+    reasons: true,
+  ),
+  gpt53Codex(
+    'gpt-5.3-codex',
+    'OpenAI GPT-5.3-Codex',
+    responsesSupports,
+    stage: OpenAIModelStage.deprecated,
+    reasons: true,
+  ),
+  gpt52Pro(
+    'gpt-5.2-pro',
+    'OpenAI GPT-5.2 pro',
+    responsesSupports,
+    snapshots: ['gpt-5.2-pro-2025-12-11'],
+    reasons: true,
   );
 
   const KnownOpenAIModel(
@@ -495,36 +536,35 @@ ModelInfo dynamicModelInfo(String modelName) {
   return ModelInfo(supports: Map.unmodifiable(supports));
 }
 
-/// Models OpenAI's `GET /models` lists but Chat Completions does not serve,
-/// beyond the `-pro` tiers [openAIChatCompletionsServes] catches by name.
+/// Models OpenAI's `GET /models` lists but neither Chat Completions nor this
+/// plugin's Responses transport serves by default, beyond the `-pro` tiers
+/// [openAIChatCompletionsServes] catches by name.
 ///
 /// Codex models need no entry: [getModelType] classifies them as code, so
 /// discovery has dropped them before this is asked.
-const _responsesOnlyModels = {
-  'gpt-5.6-cyber',
-  'gpt-6-rosalind',
-  'gpt-oss-120b',
-  'gpt-oss-20b',
-};
+const _hiddenFromDiscovery = {'gpt-6-rosalind', 'gpt-oss-120b', 'gpt-oss-20b'};
 
 /// Whether Chat Completions serves [modelName], for filtering what OpenAI's
 /// `GET /models` lists.
 ///
 /// The "pro" tiers, the `gpt-daybreak-` family and a handful of
 /// special-purpose models are listed by the API but served only by the
-/// Responses API, which this plugin does not speak; listing them would offer
-/// a model picker names whose every call fails. A `-pro` suffix is OpenAI's
-/// naming commitment for the tier, so it is matched by name, dated snapshots
-/// included.
+/// Responses API; listing them as chat models would offer a model picker
+/// names whose every call fails. A `-pro` suffix is OpenAI's naming
+/// commitment for the tier, so it is matched by name, dated snapshots
+/// included. Discovery lists the models in `responsesOnlyModels` before asking
+/// this, since the plugin routes those to the Responses API, so this is true
+/// for `gpt-5.6-cyber` although only the Responses API serves it.
 bool openAIChatCompletionsServes(String modelName) {
   final alias = openAIModelAlias(modelName.toLowerCase());
   return !alias.endsWith('-pro') &&
       !alias.startsWith('gpt-daybreak-') &&
-      !_responsesOnlyModels.contains(alias);
+      !_hiddenFromDiscovery.contains(alias);
 }
 
 /// Capability metadata for any OpenAI model name: the curated entry when there
-/// is one, otherwise [dynamicModelInfo], or [reasoningSupports] for an o-series
+/// is one, otherwise [dynamicModelInfo], [responsesSupports] for a model
+/// only the Responses API serves, or [reasoningSupports] for an o-series
 /// name.
 ///
 /// Useful as a starting point for a model the plugin does not know by name:
@@ -540,6 +580,8 @@ ModelInfo modelInfoFor(String model) =>
 
 final _oSeriesInfo = ModelInfo(supports: Map.unmodifiable(reasoningSupports));
 
+final _responsesInfo = ModelInfo(supports: Map.unmodifiable(responsesSupports));
+
 /// [dynamicModelInfo] for a name OpenAI itself serves, which can be read the
 /// way OpenAI names its models.
 ///
@@ -550,6 +592,7 @@ final _oSeriesInfo = ModelInfo(supports: Map.unmodifiable(reasoningSupports));
 /// commitment of OpenAI's.
 ModelInfo _uncuratedOpenAIInfo(String model) {
   final id = model.toLowerCase();
+  if (matchesCuratedModel(responsesOnlyModels, id)) return _responsesInfo;
   if (getModelType(id) == 'chat' && oSeriesPattern.hasMatch(id)) {
     return _oSeriesInfo;
   }

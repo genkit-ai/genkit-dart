@@ -43,6 +43,7 @@ base class OpenAIChatOptions {
     String? visualDetailLevel,
     String? reasoningEffort,
     String? verbosity,
+    String? transport,
   }) {
     _json = {
       'version': ?version,
@@ -58,6 +59,7 @@ base class OpenAIChatOptions {
       'visualDetailLevel': ?visualDetailLevel,
       'reasoningEffort': ?reasoningEffort,
       'verbosity': ?verbosity,
+      'transport': ?transport,
     };
   }
 
@@ -277,6 +279,28 @@ base class OpenAIChatOptions {
     }
   }
 
+  /// Which API serves the request: `chat_completions` or `responses`.
+  ///
+  /// Unset, the plugin's `transport` option decides, then the model: on
+  /// OpenAI's own host a model only the Responses API serves defaults to
+  /// `responses`. Only the `openAI()` plugin serves `responses`.
+  String? get transport {
+    return _json['transport'] as String?;
+  }
+
+  /// Which API serves the request: `chat_completions` or `responses`.
+  ///
+  /// Unset, the plugin's `transport` option decides, then the model: on
+  /// OpenAI's own host a model only the Responses API serves defaults to
+  /// `responses`. Only the `openAI()` plugin serves `responses`.
+  set transport(String? value) {
+    if (value == null) {
+      _json.remove('transport');
+    } else {
+      _json['transport'] = value;
+    }
+  }
+
   @override
   String toString() {
     return _json.toString();
@@ -343,6 +367,10 @@ base class _OpenAIChatOptionsTypeFactory
         'verbosity': <String, Object?>{
           'type': 'string',
           'enum': ['low', 'medium', 'high'],
+        },
+        'transport': <String, Object?>{
+          'type': 'string',
+          'enum': ['chat_completions', 'responses'],
         },
       },
     },

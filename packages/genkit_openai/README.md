@@ -289,9 +289,11 @@ Listing falls back to this catalog when discovery is unavailable. A model
 with an announced shutdown date is still listed, with the `deprecated` stage,
 and leaves the catalog in a plugin release after OpenAI shuts it down. A
 removed model still resolves by name, with the generic defaults, and OpenAI
-answers for it with a 404. Models that `GET /models` reports but only the
-Responses API serves, such as the `-pro` tiers, are left out of the listing,
-as are realtime, live and audio-chat models and legacy completion models.
+answers for it with a 404. Models only the Responses API serves, such as
+`gpt-5.5-pro` and `gpt-5.3-codex`, are listed and use the Responses API by
+default. Other `-pro` and Responses-only models that `GET /models` reports are
+left out of the listing, as are realtime, live and audio-chat models and
+legacy completion models.
 `gpt-5-search-api` is listed as a chat model without tools.
 The catalog itself is internal and changes with OpenAI's model list in any
 release.

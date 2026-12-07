@@ -18,6 +18,7 @@ import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
 import 'package:genkit_openai/src/known_models.dart';
 import 'package:genkit_openai/src/openai_plugin.dart' show OpenAIPlugin;
+import 'package:genkit_openai/src/responses_models.dart';
 import 'package:genkit_openai/src/utils.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -266,7 +267,13 @@ void main() {
       // that is missing - e.g. advertising media:false for a multimodal model
       // makes Genkit reject image inputs.
       for (final id in knownChatModels) {
-        expect(getModelType(id), 'chat', reason: '$id should classify as chat');
+        if (!matchesCuratedModel(responsesOnlyModels, id)) {
+          expect(
+            getModelType(id),
+            'chat',
+            reason: '$id should classify as chat',
+          );
+        }
 
         final info = modelInfoFor(id);
         expect(
@@ -496,7 +503,7 @@ void _declaredKindTests() {
     // Names that classify as chat by name, so only the declared kind can
     // route them anywhere else.
     final cases = {
-      OpenAIModelKind.chat: OpenAIChatOptions.$schema,
+      OpenAIModelKind.chat: OpenAIModelOptions.$schema,
       OpenAIModelKind.speech: OpenAISpeechOptions.$schema,
       OpenAIModelKind.transcription: OpenAITranscriptionOptions.$schema,
     };
