@@ -20,6 +20,7 @@ import 'package:schemantic/schemantic.dart';
 
 import 'chat.dart' as chat;
 import 'converters.dart';
+import 'responses_items.dart';
 import 'responses_options.dart';
 import 'schema_root.dart';
 
@@ -50,9 +51,22 @@ final _logger = Logger('genkit_openai');
       .where((text) => text.isNotEmpty)
       .join('\n\n');
 
-  final input = <Map<String, dynamic>>[
+  final store = options.store ?? false;
+  final input = withoutRepeatedIds([
     for (final message in messages.skip(leadingSystem.length))
-      ..._inputItems(message, options.visualDetailLevel),
+      ..._inputItems(message, options.visualDetailLevel, stateless: !store),
+  ]);
+  final tools = [
+    for (final tool in request.tools ?? const <ToolDefinition>[])
+      {
+        'type': 'function',
+        'name': tool.name,
+        'description': tool.description,
+        'parameters': GenkitConverter.toolParameters(tool),
+        // The API defaults to strict; Chat Completions sends function tools
+        // without it, which is non-strict.
+        'strict': false,
+      },
   ];
 
   final reasoning = {
@@ -67,7 +81,7 @@ final _logger = Logger('genkit_openai');
   return (
     body: {
       'model': wireModel,
-      'store': options.store ?? false,
+      'store': store,
       if (instructions.isNotEmpty) 'instructions': instructions,
       'input': input,
       'max_output_tokens': ?options.maxTokens,
@@ -76,8 +90,38 @@ final _logger = Logger('genkit_openai');
       'user': ?options.user,
       if (reasoning.isNotEmpty) 'reasoning': reasoning,
       if (text.isNotEmpty) 'text': text,
+      if (tools.isNotEmpty) ...{
+        'tools': tools,
+        'tool_choice': ?_toolChoice(request),
+      },
     },
     unwrapRoot: unwrapRoot,
+  );
+}
+
+/// The `tool_choice` for [request], or null to leave it unset.
+///
+/// `required` becomes `auto` once the model has had a tool's response since
+/// its last turn: otherwise it must call a tool again, and the tool loop
+/// never ends.
+String? _toolChoice(ModelRequest request) {
+  final choice = request.toolChoice;
+  switch (choice) {
+    case null:
+      return null;
+    case ToolChoice.auto || ToolChoice.none:
+      return choice.value;
+    case ToolChoice.required:
+      final messages = request.messages;
+      final lastModel = messages.lastIndexWhere((m) => m.role == Role.model);
+      final answered = messages
+          .skip(lastModel + 1)
+          .any((m) => m.content.any((part) => part.isToolResponse));
+      return answered ? 'auto' : 'required';
+  }
+  throw GenkitException(
+    'Unknown toolChoice "${choice.value}". Use auto, required or none.',
+    status: StatusCode.invalidArgument,
   );
 }
 
@@ -110,8 +154,9 @@ Map<String, dynamic>? _textFormat(
 /// The input items for one message after the leading system messages.
 List<Map<String, dynamic>> _inputItems(
   Message message,
-  String? visualDetailLevel,
-) {
+  String? visualDetailLevel, {
+  required bool stateless,
+}) {
   switch (message.role) {
     case Role.system:
       final text = message.text;
@@ -129,9 +174,12 @@ List<Map<String, dynamic>> _inputItems(
         },
       ];
     case Role.model:
-      return _modelItems(message);
+      return itemsOfModelMessage(message, stateless: stateless);
     case Role.tool:
-      throw _toolsUnimplemented();
+      return [
+        for (final part in message.content)
+          if (part.toolResponse case final response?) _toolOutput(response),
+      ];
   }
   throw GenkitException(
     'Unsupported role: ${message.role.value}',
@@ -186,31 +234,27 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
   return {'type': 'input_file', 'file_url': media.url};
 }
 
-/// The input items for a model message: its text as one assistant message.
-///
-/// Reasoning is not sent, since without the item it came from the API
-/// cannot use it. Media cannot be assistant input, so it is dropped.
-List<Map<String, dynamic>> _modelItems(Message message) {
-  final content = <Map<String, dynamic>>[];
-  for (final part in message.content) {
-    if (part.isToolRequest) throw _toolsUnimplemented();
-    if (part.isText) {
-      content.add({'type': 'output_text', 'text': part.text});
-    } else if (part.isMedia) {
-      _logger.warning(
-        'Dropping a media part from a model message: the responses transport '
-        'cannot send media as assistant input.',
-      );
-    } else if (part.isData && !part.isCustom && !part.isReasoning) {
-      content.add({'type': 'output_text', 'text': jsonEncode(part.data)});
-    }
+/// The `function_call_output` item for a tool's [response].
+Map<String, dynamic> _toolOutput(ToolResponse response) {
+  final ref = response.ref;
+  if (ref == null || ref.isEmpty) {
+    throw GenkitException(
+      'A tool response needs a ref to be sent to the Responses API.',
+      status: StatusCode.invalidArgument,
+    );
   }
-  return [
-    if (content.isNotEmpty) {'role': 'assistant', 'content': content},
-  ];
+  if (response.content?.isNotEmpty ?? false) {
+    _logger.warning(
+      'Tool "${response.name}" returned multipart content, but a Responses '
+      'API tool output here carries text only. Dropping '
+      '${response.content!.length} content part(s); only the structured '
+      'output is sent.',
+    );
+  }
+  final output = response.output;
+  return {
+    'type': 'function_call_output',
+    'call_id': ref,
+    'output': output is String ? output : jsonEncode(output),
+  };
 }
-
-GenkitException _toolsUnimplemented() => GenkitException(
-  'Tool calling is not supported on the responses transport yet.',
-  status: StatusCode.unimplemented,
-);

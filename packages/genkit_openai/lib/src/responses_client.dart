@@ -19,6 +19,8 @@ import 'dart:math';
 import 'package:genkit/plugin.dart';
 import 'package:http/http.dart' as http;
 
+import 'responses_response.dart';
+
 /// Raw JSON client for OpenAI's `POST /responses`.
 ///
 /// Raw rather than `openai_dart`'s typed client: its response models reject
@@ -96,6 +98,66 @@ final class ResponsesClient {
       await _delay(wait);
       backoff = backoff * 2 > _maxDelay ? _maxDelay : backoff * 2;
     }
+  }
+
+  /// Sends [body] with `stream: true` and yields each decoded server-sent
+  /// event.
+  ///
+  /// Not retried. The timeout bounds the wait for the response to start.
+  /// Throws for an error status and for an `error` event.
+  Stream<Map<String, dynamic>> stream(Map<String, dynamic> body) async* {
+    final abort = Completer<void>();
+    final response =
+        await _send(
+          jsonEncode({...body, 'stream': true}),
+          stream: true,
+          abort: abort,
+        ).timeout(
+          _timeout,
+          onTimeout: () {
+            abort.complete();
+            throw _timeoutException();
+          },
+        );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _apiException(
+        response.statusCode,
+        await response.stream.bytesToString(),
+      );
+    }
+
+    final data = <String>[];
+    Map<String, dynamic>? event() {
+      if (data.isEmpty) return null;
+      final payload = data.join('\n');
+      data.clear();
+      if (payload == '[DONE]') return null;
+      final decoded = _decodeObject(payload);
+      if (decoded['type'] == 'error') {
+        final error = decoded['error'];
+        final message = error is Map ? error['message'] : decoded['message'];
+        final code = error is Map ? error['code'] : decoded['code'];
+        throw GenkitException(
+          'OpenAI API error: ${message ?? 'the stream failed'}',
+          status: responsesFailureStatus(code),
+          details: payload,
+        );
+      }
+      return decoded;
+    }
+
+    final lines = response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    await for (final line in lines) {
+      if (line.isEmpty) {
+        if (event() case final decoded?) yield decoded;
+      } else if (line.startsWith('data:')) {
+        final value = line.substring('data:'.length);
+        data.add(value.startsWith(' ') ? value.substring(1) : value);
+      }
+    }
+    if (event() case final decoded?) yield decoded;
   }
 
   Future<http.StreamedResponse> _send(

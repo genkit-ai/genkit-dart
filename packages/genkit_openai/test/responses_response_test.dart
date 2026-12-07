@@ -100,6 +100,91 @@ void main() {
     }
   });
 
+  group('a function call', () {
+    final call = {
+      'type': 'function_call',
+      'id': 'fc_1',
+      'call_id': 'call_1',
+      'name': 'get_weather',
+      'arguments': '{"city":"Paris"}',
+      'status': 'completed',
+    };
+
+    test('that completed is a tool request', () {
+      final response = _map(responseJson(output: [call]));
+      expect(response.toolRequests.single.input, {'city': 'Paris'});
+    });
+
+    test('with no status in a completed response is a tool request', () {
+      final response = _map(
+        responseJson(output: [Map.of(call)..remove('status')]),
+      );
+      expect(response.toolRequests.single.input, {'city': 'Paris'});
+    });
+
+    for (final (name, response) in [
+      (
+        'in a response that did not complete',
+        responseJson(
+          status: 'incomplete',
+          incompleteDetails: {'reason': 'max_output_tokens'},
+          output: [call],
+        ),
+      ),
+      (
+        'that did not complete',
+        responseJson(
+          output: [
+            {...call, 'arguments': '{"city":', 'status': 'incomplete'},
+          ],
+        ),
+      ),
+      (
+        'whose arguments are not a string',
+        responseJson(
+          output: [
+            {
+              ...call,
+              'arguments': {'city': 'Paris'},
+            },
+          ],
+        ),
+      ),
+      (
+        'whose arguments are not JSON',
+        responseJson(
+          output: [
+            {...call, 'arguments': '{"city":'},
+          ],
+        ),
+      ),
+    ]) {
+      test('$name is a custom part holding the item', () {
+        final part = _map(response).message!.content.single;
+        expect(part.isToolRequest, isFalse);
+        expect(part.custom, {
+          'openai': {'type': 'function_call'},
+        });
+        expect(part.metadata, {
+          'openai': {'item': (response['output'] as List).single},
+        });
+      });
+    }
+
+    test('that is a custom part keeps a wrapped reply beside it', () {
+      final response = _map(
+        responseJson(
+          output: [
+            messageItem('{"value": 5}'),
+            {...call, 'status': 'incomplete'},
+          ],
+        ),
+        unwrapRoot: true,
+      );
+      expect(response.text, '{"value": 5}');
+    });
+  });
+
   group('finish', () {
     test('a refusal is blocked, with the refusal as the message', () {
       final response = _map(
