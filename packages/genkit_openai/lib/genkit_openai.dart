@@ -24,6 +24,7 @@ import 'src/known_mistral_models.dart';
 import 'src/known_xai_models.dart';
 import 'src/openai_plugin.dart';
 import 'src/provider.dart';
+import 'src/responses_options.dart';
 import 'src/speech.dart' as speech;
 import 'src/transcription.dart' as transcription;
 
@@ -41,6 +42,8 @@ export 'src/known_mistral_models.dart'
     show defaultMistralNamespace, mistralModelInfoFor;
 export 'src/known_models.dart' show modelInfoFor;
 export 'src/known_xai_models.dart' show defaultXaiNamespace, xaiModelInfoFor;
+export 'src/responses_options.dart'
+    show OpenAIModelOptions, OpenAIResponsesOptions, OpenAITransport;
 export 'src/speech.dart' show OpenAISpeechOptions;
 export 'src/transcription.dart' show OpenAITranscriptionOptions;
 
@@ -151,6 +154,11 @@ class OpenAICompatPluginHandle {
   ///
   /// If neither [apiKey] nor [apiKeyProvider] is given, the key is read from
   /// the `OPENAI_API_KEY` environment variable.
+  ///
+  /// [transport] picks the API for every chat model request that does not set
+  /// its own `transport` in config. Unset, a model only the Responses API
+  /// serves uses it on OpenAI's own host, and every other request uses Chat
+  /// Completions.
   GenkitPlugin call({
     String name = defaultOpenAINamespace,
     String? apiKey,
@@ -159,6 +167,7 @@ class OpenAICompatPluginHandle {
     List<CustomModelDefinition>? models,
     Map<String, String>? headers,
     http.Client? httpClient,
+    OpenAITransport? transport,
   }) {
     return OpenAIPlugin(
       name: name,
@@ -168,6 +177,7 @@ class OpenAICompatPluginHandle {
       customModels: models ?? const [],
       headers: headers,
       httpClient: httpClient,
+      transport: transport,
     );
   }
 
@@ -183,6 +193,30 @@ class OpenAICompatPluginHandle {
     return modelRef(
       '$namespace/$name',
       customOptions: chat.chatModelOptionsSchema(),
+    );
+  }
+
+  /// Reference to a model served by the Responses API, `POST /responses`.
+  ///
+  /// The same model action as [model], with requests pinned to the
+  /// `responses` transport: config is an [OpenAIResponsesOptions], whose
+  /// `transport` defaults to `responses`.
+  ///
+  /// ```dart
+  /// final response = await ai.generate(
+  ///   model: openAI.responsesModel('gpt-5.4-nano'),
+  ///   prompt: 'Hello!',
+  ///   config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+  /// );
+  /// ```
+  ModelRef<OpenAIResponsesOptions> responsesModel(
+    String name, {
+    String namespace = defaultOpenAINamespace,
+  }) {
+    return modelRef(
+      '$namespace/$name',
+      customOptions: OpenAIResponsesOptions.$schema,
+      config: OpenAIResponsesOptions(),
     );
   }
 

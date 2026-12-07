@@ -1,0 +1,378 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import 'package:genkit/genkit.dart';
+import 'package:genkit_openai/genkit_openai.dart';
+import 'package:schemantic/schemantic.dart';
+import 'package:test/test.dart';
+
+import 'responses_wire_client.dart';
+
+void main() {
+  late List<WireCall> calls;
+  late Genkit ai;
+
+  setUp(() {
+    calls = [];
+    ai = Genkit(
+      isDevEnv: false,
+      plugins: [openAI(apiKey: 'test-key', httpClient: responsesWire(calls))],
+    );
+    addTearDown(ai.shutdown);
+  });
+
+  Future<Map<String, dynamic>> bodyFor({
+    String? prompt = 'hi',
+    List<Message>? messages,
+    OpenAIResponsesOptions? config,
+    SchemanticType<Object?>? outputSchema,
+    String? outputFormat,
+  }) async {
+    // The canned reply is not JSON, so a JSON request fails after the call;
+    // only what went on the wire is under test.
+    await ai.generate(
+      model: openAI.responsesModel('gpt-5.4-nano'),
+      prompt: prompt,
+      messages: messages,
+      config: config,
+      outputSchema: outputSchema,
+      outputFormat: outputFormat,
+    );
+    return calls.single.body;
+  }
+
+  group('request body', () {
+    test('a plain prompt', () async {
+      expect(await bodyFor(), {
+        'model': 'gpt-5.4-nano',
+        'store': false,
+        'input': [
+          {
+            'role': 'user',
+            'content': [
+              {'type': 'input_text', 'text': 'hi'},
+            ],
+          },
+        ],
+      });
+    });
+
+    test('store is sent as set', () async {
+      expect(
+        (await bodyFor(config: OpenAIResponsesOptions(store: true)))['store'],
+        isTrue,
+      );
+    });
+
+    test('maps the sampling and reasoning keys', () async {
+      final body = await bodyFor(
+        config: OpenAIResponsesOptions(
+          maxTokens: 64,
+          temperature: 0,
+          topP: 0,
+          user: 'u-1',
+          reasoningEffort: 'low',
+          reasoningSummary: 'auto',
+          verbosity: 'high',
+          strict: true,
+          timeout: 5000,
+        ),
+      );
+      expect(body['max_output_tokens'], 64);
+      expect(body['temperature'], 0);
+      expect(body['top_p'], 0);
+      expect(body['user'], 'u-1');
+      expect(body['reasoning'], {'effort': 'low', 'summary': 'auto'});
+      expect(body['text'], {'verbosity': 'high'});
+      for (final key in ['strict', 'timeout', 'transport', 'include']) {
+        expect(body, isNot(contains(key)), reason: key);
+      }
+    });
+
+    test('drops the Chat Completions sampling keys', () async {
+      final body = await ai.generate(
+        model: modelRef<Map<String, dynamic>>('openai/o3-pro'),
+        prompt: 'hi',
+        config: {
+          'stop': ['x'],
+          'presencePenalty': 1.0,
+          'frequencyPenalty': 1.0,
+          'seed': 1,
+        },
+      );
+      expect(body.error, isNull);
+      expect(calls.single.body.keys, {'model', 'store', 'input'});
+    });
+
+    test('leading system messages become instructions', () async {
+      final body = await bodyFor(
+        prompt: null,
+        messages: [
+          Message(
+            role: Role.system,
+            content: [TextPart(text: 'Be brief.')],
+          ),
+          Message(
+            role: Role.system,
+            content: [TextPart(text: 'Be kind.')],
+          ),
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'hi')],
+          ),
+          Message(
+            role: Role.system,
+            content: [TextPart(text: 'Later.')],
+          ),
+        ],
+      );
+      expect(body['instructions'], 'Be brief.\n\nBe kind.');
+      expect((body['input'] as List).last, {
+        'role': 'developer',
+        'content': 'Later.',
+      });
+    });
+
+    test('model text is replayed as assistant output text', () async {
+      final body = await bodyFor(
+        prompt: null,
+        messages: [
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'hi')],
+          ),
+          Message(
+            role: Role.model,
+            content: [
+              ReasoningPart(reasoning: 'thinking'),
+              TextPart(text: 'hello'),
+              TextPart(text: 'again'),
+            ],
+          ),
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'bye')],
+          ),
+        ],
+      );
+      expect((body['input'] as List)[1], {
+        'role': 'assistant',
+        'content': [
+          {'type': 'output_text', 'text': 'hello'},
+          {'type': 'output_text', 'text': 'again'},
+        ],
+      });
+    });
+
+    for (final key in ['stream', 'background']) {
+      test('$key in config is refused', () async {
+        final response = await ai.generate(
+          model: modelRef<Map<String, dynamic>>('openai/o3-pro'),
+          prompt: 'hi',
+          config: {key: true},
+        );
+        expect(response, failedWith(StatusCode.invalidArgument, contains(key)));
+        expect(calls, isEmpty);
+      });
+    }
+
+    test('an unknown reasoningSummary is refused', () async {
+      final response = await ai.generate(
+        model: modelRef<Map<String, dynamic>>('openai/o3-pro'),
+        prompt: 'hi',
+        config: {'reasoningSummary': 'long'},
+      );
+      expect(response, failedWith(StatusCode.invalidArgument));
+    });
+
+    test('a reasoningEffort on a model that does not reason is refused', () {
+      expect(
+        ai.generate(
+          model: openAI.responsesModel('gpt-4o'),
+          prompt: 'hi',
+          config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+        ),
+        completion(failedWith(StatusCode.invalidArgument, contains('gpt-4o'))),
+      );
+    });
+
+    test('Genkit tools are not supported yet', () async {
+      ai.defineTool(
+        name: 'noop',
+        description: 'Does nothing',
+        fn: (input, ctx) async => .response({}),
+      );
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'hi',
+        toolNames: ['noop'],
+      );
+      expect(response, failedWith(StatusCode.unimplemented));
+    });
+  });
+
+  group('text.format', () {
+    test('an object schema goes as non-strict json_schema', () async {
+      final body = await bodyFor(
+        outputSchema: .map(.string(), .integer()),
+        outputFormat: 'json',
+      );
+      final format = (body['text'] as Map)['format'] as Map;
+      expect(format['type'], 'json_schema');
+      expect(format['name'], 'output');
+      expect(format['strict'], isFalse);
+      expect((format['schema'] as Map)['type'], 'object');
+    });
+
+    test('strict is sent inside the format', () async {
+      final body = await bodyFor(
+        outputSchema: .map(.string(), .integer()),
+        config: OpenAIResponsesOptions(strict: true),
+      );
+      expect(((body['text'] as Map)['format'] as Map)['strict'], isTrue);
+      expect(body, isNot(contains('strict')));
+    });
+
+    test('a scalar root is wrapped and the reply unwrapped', () async {
+      calls = [];
+      final ai = Genkit(
+        isDevEnv: false,
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: responsesWire(
+              calls,
+              reply: (_) => responseJson(output: [messageItem('{"value":5}')]),
+            ),
+          ),
+        ],
+      );
+      addTearDown(ai.shutdown);
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'five',
+        outputSchema: .integer(),
+      );
+      final format =
+          ((calls.single.body['text'] as Map)['format'] as Map)['schema']
+              as Map;
+      expect(format['type'], 'object');
+      expect((format['properties'] as Map)['value'], {'type': 'integer'});
+      expect(response.output, 5);
+    });
+
+    test('JSON without a schema is json_object', () async {
+      final body = await bodyFor(outputFormat: 'json');
+      expect((body['text'] as Map)['format'], {'type': 'json_object'});
+    });
+
+    test('text is text', () async {
+      final body = await bodyFor(outputFormat: 'text');
+      expect((body['text'] as Map)['format'], {'type': 'text'});
+    });
+
+    test('jsonMode is json_object', () async {
+      final body = await bodyFor(
+        config: OpenAIResponsesOptions(jsonMode: true),
+      );
+      expect((body['text'] as Map)['format'], {'type': 'json_object'});
+    });
+  });
+
+  group('user media', () {
+    Future<List<dynamic>> contentFor(Media media) async {
+      final body = await bodyFor(
+        prompt: null,
+        messages: [
+          Message(
+            role: Role.user,
+            content: [MediaPart(media: media)],
+          ),
+        ],
+        config: OpenAIResponsesOptions(visualDetailLevel: 'low'),
+      );
+      return ((body['input'] as List).single as Map)['content'] as List;
+    }
+
+    test('an image URL', () async {
+      expect(await contentFor(Media(url: 'https://x.test/a.png')), [
+        {
+          'type': 'input_image',
+          'image_url': 'https://x.test/a.png',
+          'detail': 'low',
+        },
+      ]);
+    });
+
+    test('an inline PDF', () async {
+      const url = 'data:application/pdf;base64,JVBERi0=';
+      expect(await contentFor(Media(url: url)), [
+        {'type': 'input_file', 'filename': 'document.pdf', 'file_data': url},
+      ]);
+    });
+
+    test('a remote PDF', () async {
+      expect(
+        await contentFor(
+          Media(url: 'https://x.test/a.pdf', contentType: 'application/pdf'),
+        ),
+        [
+          {'type': 'input_file', 'file_url': 'https://x.test/a.pdf'},
+        ],
+      );
+    });
+
+    test('a data URL without base64 is refused', () async {
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          Message(
+            role: Role.user,
+            content: [MediaPart(media: Media(url: 'data:text/plain,hi'))],
+          ),
+        ],
+      );
+      expect(response, failedWith(StatusCode.invalidArgument));
+    });
+
+    for (final (label, media) in [
+      ('an audio data URL', Media(url: 'data:audio/wav;base64,UklGRg==')),
+      (
+        'a remote video URL',
+        Media(url: 'https://x.test/a.mp4', contentType: 'video/mp4'),
+      ),
+      (
+        'audio with MIME parameters',
+        Media(
+          url: 'https://x.test/a.ogg',
+          contentType: 'Audio/Ogg; codecs=opus',
+        ),
+      ),
+    ]) {
+      test('$label is refused before sending', () async {
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          messages: [
+            Message(
+              role: Role.user,
+              content: [MediaPart(media: media)],
+            ),
+          ],
+        );
+        expect(response, failedWith(StatusCode.invalidArgument));
+        expect(calls, isEmpty);
+      });
+    }
+  });
+}

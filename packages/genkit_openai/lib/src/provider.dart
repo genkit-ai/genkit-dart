@@ -201,6 +201,11 @@ final class OpenAIProvider {
   /// object, and the reply is unwrapped before Genkit parses it.
   final bool objectSchemaRoot;
 
+  /// Whether the host serves OpenAI's Responses API, `POST /responses`.
+  ///
+  /// Without it a request for the `responses` transport is refused.
+  final bool supportsResponses;
+
   const OpenAIProvider({
     required this.defaultNamespace,
     required this.defaultBaseUrl,
@@ -222,6 +227,7 @@ final class OpenAIProvider {
     this.usesLegacyMaxTokens = false,
     this.supportsJsonSchema = true,
     this.objectSchemaRoot = false,
+    this.supportsResponses = false,
     this.acceptsFileParts = true,
     this.servesModel = _servesAnyModel,
     this.chatFromListing,
@@ -249,6 +255,7 @@ final openAIProvider = OpenAIProvider(
   transcriptionIds: knownTranscriptionModels,
   servesModel: openAIChatCompletionsServes,
   objectSchemaRoot: true,
+  supportsResponses: true,
 );
 
 /// DeepSeek, which speaks the same protocol with a few differences the plugin

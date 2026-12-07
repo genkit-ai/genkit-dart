@@ -86,6 +86,14 @@ abstract class $OpenAIChatOptions {
   /// shortens or lengthens the reply, not the thinking behind it.
   @StringField(enumValues: ['low', 'medium', 'high'])
   String? get verbosity;
+
+  /// Which API serves the request: `chat_completions` or `responses`.
+  ///
+  /// Unset, the plugin's `transport` option decides, then the model: on
+  /// OpenAI's own host a model only the Responses API serves defaults to
+  /// `responses`. Only the `openAI()` plugin serves `responses`.
+  @StringField(enumValues: ['chat_completions', 'responses'])
+  String? get transport;
 }
 
 /// Alias for [OpenAIChatOptions].

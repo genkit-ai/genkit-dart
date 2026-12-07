@@ -16,6 +16,7 @@ import 'package:genkit/plugin.dart';
 import 'package:genkit_openai/genkit_openai.dart';
 import 'package:genkit_openai/src/known_models.dart';
 import 'package:genkit_openai/src/openai_plugin.dart';
+import 'package:genkit_openai/src/responses_models.dart';
 import 'package:genkit_openai/src/utils.dart';
 import 'package:test/test.dart';
 
@@ -102,7 +103,32 @@ void main() {
 
     test('every entry is a chat model, the only modality served', () {
       for (final model in KnownOpenAIModel.values) {
+        // Codex ids read as code models by name.
+        if (matchesCuratedModel(responsesOnlyModels, model.id)) continue;
         expect(getModelType(model.id), 'chat', reason: model.id);
+      }
+    });
+
+    test('every Responses-only entry takes responsesSupports', () {
+      final entries = KnownOpenAIModel.values.where(
+        (m) => matchesCuratedModel(responsesOnlyModels, m.id),
+      );
+      expect(entries.map((m) => m.id), {
+        'gpt-5.2-pro',
+        'gpt-5.4-pro',
+        'gpt-5.5-pro',
+        'gpt-5.3-codex',
+      });
+      for (final model in entries) {
+        expect(model.supports, responsesSupports, reason: model.id);
+        expect(model.reasons, isTrue, reason: model.id);
+      }
+    });
+
+    test('an uncurated Responses-only id takes responsesSupports', () {
+      for (final id in ['gpt-5.1-codex', 'o1-pro', 'gpt-5.6-cyber']) {
+        expect(knownOpenAIModelFor(id), isNull, reason: id);
+        expect(modelInfoFor(id).supports, responsesSupports, reason: id);
       }
     });
 
@@ -122,7 +148,7 @@ void main() {
         // 2027-01-14
         'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini',
         // 2027-04-01
-        'gpt-5.1', 'gpt-5.4-nano',
+        'gpt-5.1', 'gpt-5.4-nano', 'gpt-5.3-codex',
       ]) {
         expect(
           knownOpenAIModelFor(id)!.stage,
@@ -394,46 +420,52 @@ void main() {
       }
     });
 
-    test('Responses-only models are dropped from discovery', () async {
-      final names = modelNames(
-        await pluginListing([
+    test(
+      'curated Responses-only models are listed; others are dropped',
+      () async {
+        final names = modelNames(
+          await pluginListing([
+            'gpt-5.5-pro',
+            'gpt-5.5-pro-2026-04-23',
+            'gpt-5.2-pro',
+            'o3-pro',
+            'GPT-5.5-PRO',
+            'gpt-5.6-cyber',
+            'gpt-oss-120b',
+            'gpt-oss-20b',
+            'gpt-daybreak-blue-latest',
+            'gpt-6-rosalind',
+            'gpt-rosalind-research',
+            'gpt-5.3-codex',
+            'gpt-6-cyber',
+            'gpt-6-sol',
+          ]).list(),
+        );
+
+        for (final id in [
           'gpt-5.5-pro',
           'gpt-5.5-pro-2026-04-23',
           'gpt-5.2-pro',
           'o3-pro',
           'GPT-5.5-PRO',
           'gpt-5.6-cyber',
+          'gpt-5.3-codex',
+        ]) {
+          expect(names, contains('openai/$id'), reason: id);
+        }
+        for (final id in [
           'gpt-oss-120b',
           'gpt-oss-20b',
           'gpt-daybreak-blue-latest',
           'gpt-6-rosalind',
           'gpt-rosalind-research',
-          'gpt-5.3-codex',
-          'gpt-6-cyber',
-          'gpt-6-sol',
-        ]).list(),
-      );
-
-      for (final id in [
-        'gpt-5.5-pro',
-        'gpt-5.5-pro-2026-04-23',
-        'gpt-5.2-pro',
-        'o3-pro',
-        'GPT-5.5-PRO',
-        'gpt-5.6-cyber',
-        'gpt-oss-120b',
-        'gpt-oss-20b',
-        'gpt-daybreak-blue-latest',
-        'gpt-6-rosalind',
-        'gpt-rosalind-research',
-        // Classified as a code model, so dropped before the Responses rule.
-        'gpt-5.3-codex',
-      ]) {
-        expect(names, isNot(contains('openai/$id')), reason: id);
-      }
-      // gpt-6-cyber, unlike gpt-5.6-cyber, is served by Chat Completions.
-      expect(names, containsAll(['openai/gpt-6-cyber', 'openai/gpt-6-sol']));
-    });
+        ]) {
+          expect(names, isNot(contains('openai/$id')), reason: id);
+        }
+        // gpt-6-cyber, unlike gpt-5.6-cyber, is served by Chat Completions.
+        expect(names, containsAll(['openai/gpt-6-cyber', 'openai/gpt-6-sol']));
+      },
+    );
 
     test('a compat backend keeps its -pro models', () async {
       // The rule describes OpenAI's catalog; a gateway may well serve a
@@ -678,8 +710,8 @@ const _fixtureChat = [
   'ft:gpt-4o-mini-2024-07-18:acme::abc123',
 ];
 
-/// Ids discovery does not list at all.
-const _fixtureHidden = [
+/// Ids discovery lists as models only the Responses API serves.
+const _fixtureResponses = [
   'gpt-5-pro',
   'gpt-5-pro-2025-10-06',
   'gpt-5.2-pro',
@@ -692,6 +724,10 @@ const _fixtureHidden = [
   'o3-pro-2025-06-10',
   'gpt-5.3-codex',
   'gpt-5.6-cyber',
+];
+
+/// Ids discovery does not list at all.
+const _fixtureHidden = [
   'gpt-6-rosalind',
   'gpt-rosalind-research',
   'gpt-daybreak-1',
@@ -786,6 +822,7 @@ void _fixtureDiscoveryTests() {
     setUpAll(() async {
       listing = await pluginListing([
         ..._fixtureChat,
+        ..._fixtureResponses,
         ..._fixtureHidden,
         ..._fixtureOther,
       ]).list();
@@ -811,6 +848,15 @@ void _fixtureDiscoveryTests() {
                 )['supports']
                 as Map;
         expect(supports['tools'], !_fixtureNoTools.contains(id));
+      });
+    }
+
+    for (final id in _fixtureResponses) {
+      test('$id is listed as a Responses model', () {
+        final metadata = modelMetadataOf(
+          listing.firstWhere((m) => m.name == 'openai/$id'),
+        );
+        expect(metadata['supports'], responsesSupports);
       });
     }
 
