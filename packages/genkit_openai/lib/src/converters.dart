@@ -17,7 +17,7 @@ import 'dart:convert';
 import 'package:genkit/genkit.dart';
 import 'package:logging/logging.dart';
 import 'package:openai_dart/openai_dart.dart' as sdk;
-import 'package:schemantic/schemantic.dart';
+import 'package:schemantic/provider_schema.dart';
 
 final _logger = Logger('genkit_openai');
 
@@ -326,22 +326,12 @@ abstract final class GenkitConverter {
     );
   }
 
-  /// [tool]'s input schema with `$defs` inlined, or, for a self-referential
-  /// type that cannot be inlined, with the root definition promoted when that
+  /// [tool]'s input schema with `$defs` inlined. One that cannot be inlined,
+  /// a self-referential type or a raw schema whose `$ref`s do not resolve,
+  /// keeps its `$ref`s, with the root definition promoted when that
   /// definition is an object.
-  static Map<String, dynamic>? _inlinedToolSchema(ToolDefinition tool) {
-    final schema = tool.inputSchema;
-    if (schema == null) return null;
-    try {
-      return schema.flattenOrPromoteRoot().cast<String, dynamic>();
-    } on FormatException catch (e) {
-      _logger.fine(
-        'Tool "${tool.name}" has an input schema whose \$refs do not resolve, '
-        'so it is sent as authored: $e',
-      );
-      return schema;
-    }
-  }
+  static Map<String, dynamic>? _inlinedToolSchema(ToolDefinition tool) =>
+      tool.inputSchema?.flattenForProviders().cast<String, dynamic>();
 
   /// Convert OpenAI assistant message to Genkit format.
   ///

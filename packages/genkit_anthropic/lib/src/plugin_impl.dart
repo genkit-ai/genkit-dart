@@ -20,7 +20,7 @@ import 'package:genkit/plugin.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
-import 'package:schemantic/schemantic.dart';
+import 'package:schemantic/provider_schema.dart';
 
 import 'known_models.dart';
 import 'model.dart';
@@ -698,21 +698,12 @@ sdk.ImageMediaType _requireImageMediaType(String? mimeType) {
 
 /// Converts a Genkit [ToolDefinition] to an Anthropic [sdk.ToolDefinition].
 sdk.ToolDefinition toAnthropicTool(ToolDefinition t) {
-  // A recursive schema cannot be inlined, so it keeps its `$defs` and has
-  // its root definition promoted. One whose `$ref`s do not resolve, such as
-  // a raw MCP tool schema, is sent as authored.
-  final input = t.inputSchema;
-  Map<String, Object?> flat;
-  try {
-    flat = input?.flattenOrPromoteRoot() ?? {};
-  } on FormatException catch (e) {
-    _logger.fine(
-      'Tool "${t.name}" has an input schema whose \$refs do not resolve, '
-      'so it is sent as authored: $e',
-    );
-    flat = input!;
-  }
-  final schema = Map<String, dynamic>.from(flat);
+  // A schema that cannot be inlined, a recursive one or a raw MCP tool schema
+  // whose `$ref`s do not resolve, keeps its `$ref`s and has its root
+  // definition promoted.
+  final schema = Map<String, dynamic>.from(
+    t.inputSchema?.flattenForProviders() ?? {},
+  );
   if (!schema.containsKey('type')) {
     schema['type'] = 'object';
   }

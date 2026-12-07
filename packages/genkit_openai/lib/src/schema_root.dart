@@ -35,6 +35,8 @@ bool hasObjectRoot(Map<String, dynamic> schema) => schema['type'] == 'object';
 /// The schema has already been flattened, so the only `$ref`s left are those
 /// of a recursive schema, which point into its `$defs` or `definitions`.
 /// Those and `$schema` stay at the root, where the `$ref`s still find them.
+/// A recursive `$ref` to `#` is not rewritten, so after wrapping it points at
+/// the wrapper rather than the schema it meant.
 Map<String, dynamic> wrapSchemaRoot(Map<String, dynamic> schema) {
   const rootKeys = [r'$schema', r'$defs', 'definitions'];
   final inner = Map<String, dynamic>.of(schema)

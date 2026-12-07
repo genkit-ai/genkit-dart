@@ -16,7 +16,8 @@ import 'dart:convert';
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
-import 'package:genkit_openai/src/chat.dart' show needsRootWrapper;
+import 'package:genkit_openai/src/chat.dart'
+    show buildOpenAIResponseFormat, needsRootWrapper;
 import 'package:genkit_openai/src/schema_root.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -764,5 +765,25 @@ void main() {
       expect(response.output, [jsonDecode(tree)]);
       await ai.shutdown();
     });
+  });
+
+  test('a ref-shaped value under const or default is not resolved', () {
+    expect(
+      () => buildOpenAIResponseFormat(
+        format: 'json',
+        schema: {
+          'type': 'object',
+          'properties': {
+            'a': {
+              'const': {r'$ref': '#/x'},
+            },
+            'b': {
+              'default': {r'$ref': '#'},
+            },
+          },
+        },
+      ),
+      returnsNormally,
+    );
   });
 }

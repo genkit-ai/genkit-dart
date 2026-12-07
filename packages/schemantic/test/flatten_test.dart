@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:schemantic/provider_schema.dart';
 import 'package:schemantic/schemantic.dart';
 import 'package:test/test.dart';
 
@@ -97,7 +98,16 @@ void main() {
         },
       };
 
-      expect(schema.flatten, throwsA(isA<RecursiveSchemaException>()));
+      expect(
+        schema.flatten,
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            startsWith('Circular reference detected'),
+          ),
+        ),
+      );
     });
 
     test('decodes escaped pointer segments', () {
@@ -214,7 +224,10 @@ void main() {
         r'#/$defs/Missing',
         r'#/$defs/T/properties',
         '#/properties/list/prefixItems/9',
+        '#/properties/list/prefixItems/+0',
+        '#/properties/list/prefixItems/00',
         '#/%zz',
+        r'#/$defs/%FF',
       ]) {
         final schema = <String, Object?>{
           'type': 'object',
@@ -246,6 +259,32 @@ void main() {
       }
     });
 
+    test('leaves values under const, default, enum and examples alone', () {
+      final schema = <String, Object?>{
+        'type': 'object',
+        'properties': {
+          'a': {
+            'const': {r'$ref': '#/x'},
+            'default': {r'$ref': '#'},
+            'enum': [
+              {r'$ref': r'#/$defs/T'},
+            ],
+            'examples': [
+              {r'$ref': r'#/$defs/Missing'},
+            ],
+          },
+          'b': {r'$ref': r'#/$defs/T'},
+        },
+        r'$defs': {
+          'T': {'type': 'string'},
+        },
+      };
+
+      final properties = schema.flatten()['properties'] as Map;
+      expect(properties['a'], (schema['properties'] as Map)['a']);
+      expect(properties['b'], {'type': 'string'});
+    });
+
     test('refuses root recursion', () {
       final schema = <String, Object?>{
         'type': 'object',
@@ -254,11 +293,20 @@ void main() {
         },
       };
 
-      expect(schema.flatten, throwsA(isA<RecursiveSchemaException>()));
+      expect(
+        schema.flatten,
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            startsWith('Circular reference detected'),
+          ),
+        ),
+      );
     });
   });
 
-  group('flattenOrPromoteRoot', () {
+  group('flattenForProviders', () {
     final node = <String, Object?>{
       'type': 'object',
       'properties': {
@@ -278,7 +326,7 @@ void main() {
         },
       };
 
-      expect(schema.flattenOrPromoteRoot(), {'type': 'object'});
+      expect(schema.flattenForProviders(), {'type': 'object'});
     });
 
     test('promotes a recursive root definition and keeps the rest', () {
@@ -288,7 +336,7 @@ void main() {
         r'$defs': {'Node': node},
       };
 
-      expect(schema.flattenOrPromoteRoot(), {
+      expect(schema.flattenForProviders(), {
         ...node,
         r'$schema': 'http://json-schema.org/draft-07/schema#',
         r'$defs': {'Node': node},
@@ -304,7 +352,7 @@ void main() {
         r'$defs': {'Node': node},
       };
 
-      expect(schema.flattenOrPromoteRoot(), schema);
+      expect(schema.flattenForProviders(), schema);
     });
 
     test('leaves a recursive non-object root definition unpromoted', () {
@@ -318,7 +366,7 @@ void main() {
         },
       };
 
-      expect(schema.flattenOrPromoteRoot(), schema);
+      expect(schema.flattenForProviders(), schema);
     });
 
     test('leaves root recursion as it is', () {
@@ -329,18 +377,25 @@ void main() {
         },
       };
 
-      expect(schema.flattenOrPromoteRoot(), schema);
+      expect(schema.flattenForProviders(), schema);
     });
 
-    test('still refuses a ref that resolves to nothing', () {
-      final schema = <String, Object?>{
+    test('keeps a ref that resolves to nothing and promotes the root', () {
+      final leaf = <String, Object?>{
         'type': 'object',
         'properties': {
           'p': {r'$ref': r'#/$defs/Missing'},
         },
       };
+      final schema = <String, Object?>{
+        r'$ref': r'#/$defs/Leaf',
+        r'$defs': {'Leaf': leaf},
+      };
 
-      expect(schema.flattenOrPromoteRoot, throwsFormatException);
+      expect(schema.flattenForProviders(), {
+        ...leaf,
+        r'$defs': {'Leaf': leaf},
+      });
     });
   });
 }

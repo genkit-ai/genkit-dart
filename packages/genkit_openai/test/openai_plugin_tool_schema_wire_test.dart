@@ -117,6 +117,34 @@ void main() {
       expect(child[r'$ref'], r'#/$defs/Node');
     });
 
+    test('a schema with a ref that does not resolve still promotes', () {
+      // Sent with its refs as authored, since flattening cannot resolve them,
+      // but a root `$ref` would still be refused by xAI.
+      final tool = GenkitConverter.toOpenAITool(
+        ToolDefinition(
+          name: 'save',
+          description: 'Saves a record',
+          inputSchema: {
+            r'$ref': r'#/$defs/Record',
+            r'$defs': {
+              'Record': {
+                'type': 'object',
+                'properties': {
+                  'owner': {r'$ref': r'#/$defs/Missing'},
+                },
+              },
+            },
+          },
+        ),
+      );
+
+      final parameters = tool.function.parameters!;
+      expect(parameters['type'], 'object');
+      expect(parameters.containsKey(r'$ref'), isFalse);
+      final owner = (parameters['properties'] as Map)['owner'] as Map;
+      expect(owner[r'$ref'], r'#/$defs/Missing');
+    });
+
     test('schema-less tool goes out as an empty object schema', () async {
       final captured = <Map<String, dynamic>>[];
       final ai = Genkit(

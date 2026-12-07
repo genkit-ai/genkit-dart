@@ -18,44 +18,38 @@ extension SchemaFlatten on Map<String, Object?> {
   /// A local `$ref` that is a JSON Pointer (`#` or `#/...`) is resolved from
   /// the root of this schema, so it may point into `$defs`, `definitions`, or
   /// any other part of the schema. Other `$ref`s, such as anchors (`#name`)
-  /// and refs to other documents, are left as they are.
+  /// and refs to other documents, are left as they are, and so are values
+  /// under `const`, `default`, `enum` and `examples`, which are data.
   ///
-  /// Throws [RecursiveSchemaException] if recursive references are detected,
-  /// and [FormatException] if a local `$ref` does not resolve to a schema.
-  /// Flattening stops at the first of these it reaches, so a recursive schema
-  /// may throw [RecursiveSchemaException] before an unresolved `$ref` is
-  /// found.
+  /// Throws [FormatException] if the `$ref`s recurse, or if a local `$ref`
+  /// does not resolve to a schema, whichever it reaches first.
   Map<String, Object?> flatten() => _flatten(this);
+}
 
-  /// [flatten], except that a recursive schema, which cannot be inlined,
-  /// comes back with its `$ref`s and definitions kept.
+/// A workaround for model provider APIs, which want a tool or output schema
+/// without `$ref`s and with an object at the root. Not for general use: see
+/// [SchemaFlatten.flatten].
+extension ProviderSchemaFlatten on Map<String, Object?> {
+  /// [flatten], except that a schema it cannot flatten comes back as it is,
+  /// with its `$ref`s and definitions kept: a recursive one, or one with a
+  /// `$ref` that does not resolve.
   ///
   /// When such a schema's root is a `$ref` to an object definition, that
   /// definition is promoted to the root, since many APIs need `type: object`
-  /// there. The recursive `$ref`s still resolve against the definitions that
-  /// stay beside it.
-  ///
-  /// Throws [FormatException] if a local `$ref` does not resolve to a schema,
-  /// unless a recursive `$ref` is reached first, in which case the schema
-  /// comes back with the unresolved `$ref` in place.
-  Map<String, Object?> flattenOrPromoteRoot() {
+  /// there. The `$ref`s left still resolve against the definitions that stay
+  /// beside it.
+  Map<String, Object?> flattenForProviders() {
     try {
       return flatten();
-    } on RecursiveSchemaException {
+    } on FormatException {
       return _withRootDefPromoted(this);
     }
   }
 }
 
-/// Thrown by [SchemaFlatten.flatten] for a schema whose `$ref`s recurse,
-/// which cannot be inlined.
-final class RecursiveSchemaException extends FormatException {
-  const RecursiveSchemaException(super.message);
-}
-
 /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
 ///
-/// Throws [RecursiveSchemaException] if recursive references are detected.
+/// Throws [FormatException] if recursive references are detected.
 Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
   Map<String, dynamic> resolve(
     Map<String, dynamic> s,
@@ -67,7 +61,7 @@ Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
       // or to an anchor (`#name`) is left as it is.
       if (!ref.startsWith('#') || (ref.length > 1 && ref[1] != '/')) return s;
       if (visitedRefs.contains(ref)) {
-        throw RecursiveSchemaException('Circular reference detected: $ref');
+        throw FormatException('Circular reference detected: $ref');
       }
 
       final definition = _resolvePointer(schema, ref);
@@ -93,7 +87,10 @@ Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
       }
 
       final value = entry.value;
-      if (_namedSubschemaKeywords.contains(entry.key) &&
+      if (_valueKeywords.contains(entry.key)) {
+        // Data, which may look like a schema or a `$ref` without being one.
+        result[entry.key] = value;
+      } else if (_namedSubschemaKeywords.contains(entry.key) &&
           value is Map<String, dynamic>) {
         // The keys here are names chosen by the author, not keywords: a
         // property called `definitions` is a property, not a `$defs` block.
@@ -138,6 +135,9 @@ Map<String, dynamic> _resolvePointer(Map<String, dynamic> root, String ref) {
     // ignore: avoid_catching_errors
   } on ArgumentError {
     notFound();
+  } on FormatException {
+    // An escape that is not valid UTF-8.
+    notFound();
   }
   if (pointer.isNotEmpty && !pointer.startsWith('/')) notFound();
 
@@ -148,7 +148,8 @@ Map<String, dynamic> _resolvePointer(Map<String, dynamic> root, String ref) {
       node = switch (node) {
         Map() when node.containsKey(token) => node[token],
         List() => switch (int.tryParse(token)) {
-          final i? when i >= 0 && i < node.length => node[i],
+          // RFC 6901 allows no sign or leading zeros.
+          final i? when i >= 0 && i < node.length && '$i' == token => node[i],
           _ => notFound(),
         },
         _ => notFound(),
@@ -182,6 +183,9 @@ Map<String, Object?> _withRootDefPromoted(Map<String, Object?> schema) {
       if (entry.key != '\$ref') entry.key: entry.value,
   };
 }
+
+/// Keywords whose value is data rather than a schema.
+const _valueKeywords = {'const', 'default', 'enum', 'examples'};
 
 /// Keywords whose value is a map from author-chosen names to subschemas.
 const _namedSubschemaKeywords = {
