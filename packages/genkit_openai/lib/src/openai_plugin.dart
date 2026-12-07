@@ -874,7 +874,9 @@ class OpenAIPlugin extends GenkitPlugin {
   void _refuseResponsesOnlyKeys(Map<String, dynamic>? config) {
     final keys = [
       for (final key in responsesOnlyConfigKeys)
-        if (config?[key] != null) key,
+        if (config?[key] case final value?
+            when !(key == 'previousResponseId' && value == ''))
+          key,
     ];
     if (keys.isEmpty) return;
     throw GenkitException(

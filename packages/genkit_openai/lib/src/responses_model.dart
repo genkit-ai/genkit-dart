@@ -33,7 +33,8 @@ const _reasoningSummaries = ['auto', 'concise', 'detailed'];
 /// Parses and checks a request's config for the Responses transport.
 ///
 /// Throws INVALID_ARGUMENT for a key the plugin manages itself, a level the
-/// API does not define, or a timeout that is not positive.
+/// API does not define, a timeout that is not positive, or a built-in tool
+/// that is not a tool object or is one the app would have to run.
 OpenAIModelOptions parseResponsesOptions(Map<String, dynamic>? config) {
   for (final key in _reservedConfigKeys) {
     if (config?.containsKey(key) ?? false) {
@@ -43,6 +44,7 @@ OpenAIModelOptions parseResponsesOptions(Map<String, dynamic>? config) {
       );
     }
   }
+  _checkBuiltInTools(config?['tools']);
   final options = config == null
       ? OpenAIModelOptions()
       : OpenAIModelOptions.$schema.parse(config);
@@ -63,7 +65,63 @@ OpenAIModelOptions parseResponsesOptions(Map<String, dynamic>? config) {
       status: StatusCode.invalidArgument,
     );
   }
+  if ((options.previousResponseId?.isNotEmpty ?? false) &&
+      options.store == false) {
+    throw GenkitException(
+      'previousResponseId needs stored responses; remove store: false.',
+      status: StatusCode.invalidArgument,
+    );
+  }
   return options;
+}
+
+/// Built-in tool types whose calls the app must run and answer.
+const _appRunToolTypes = {
+  'custom',
+  'computer',
+  'computer_use_preview',
+  'local_shell',
+  'shell',
+  'apply_patch',
+};
+
+void _checkBuiltInTools(Object? tools) {
+  if (tools == null) return;
+  if (tools is! List) {
+    throw GenkitException(
+      'tools must be a list of OpenAI tool objects.',
+      status: StatusCode.invalidArgument,
+    );
+  }
+  for (final tool in tools) {
+    if (tool is! Map || tool['type'] is! String) {
+      throw GenkitException(
+        'Each entry in tools must be an OpenAI tool object with a "type"; '
+        'got ${jsonEncode(tool)}.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+    if (tool['type'] == 'function') {
+      throw GenkitException(
+        'Declare function tools as Genkit tools, not in config tools.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+    if (_appRunToolTypes.contains(tool['type'])) {
+      throw GenkitException(
+        'Config tools of type "${tool['type']}" need the app to run them; '
+        'the plugin does not.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+    if (tool['type'] == 'mcp' && tool['require_approval'] != 'never') {
+      throw GenkitException(
+        'Config tools of type "mcp" need require_approval: "never"; the '
+        'plugin cannot answer an approval request.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+  }
 }
 
 /// Serves [request] through the Responses API.
@@ -96,6 +154,7 @@ Future<ModelResponse> runResponses({
   final response = fromResponsesResponse(
     await client.create(body),
     unwrapRoot: unwrapRoot,
+    stored: body['store'] == true,
   );
   if (ctx.streamingRequested) {
     ctx.sendChunk(
@@ -187,6 +246,10 @@ Future<ModelResponse> _stream(
                   name: item['name'] as String? ?? '',
                 );
             sendArguments(index, call, arguments.input);
+          case 'image_generation_call'
+              when item['result'] is String &&
+                  (item['result'] as String).isNotEmpty:
+            send(imagePart(item.cast<String, dynamic>()));
         }
       case 'response.completed' ||
           'response.incomplete' ||
@@ -210,5 +273,9 @@ Future<ModelResponse> _stream(
     );
   }
   if (unwrapper != null) sendText(unwrapper.flush());
-  return fromResponsesResponse(terminal, unwrapRoot: unwrapRoot);
+  return fromResponsesResponse(
+    terminal,
+    unwrapRoot: unwrapRoot,
+    stored: body['store'] == true,
+  );
 }

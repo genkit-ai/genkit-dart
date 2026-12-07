@@ -25,9 +25,10 @@ part of 'responses_options.dart';
 ///
 /// The options of both transports in one schema. `stop`, `presencePenalty`,
 /// `frequencyPenalty` and `seed` are Chat Completions settings and a Responses
-/// request does not send them. `store`, `strict` and `timeout` are Responses
-/// settings and a Chat Completions request does not send them. A Chat
-/// Completions request refuses `reasoningSummary` with INVALID_ARGUMENT.
+/// request does not send them. `store`, `strict`, the `tools` config key and
+/// `timeout` are Responses settings and a Chat Completions request does not
+/// send them. A Chat Completions request refuses `previousResponseId` and
+/// `reasoningSummary` with INVALID_ARGUMENT.
 base class OpenAIModelOptions {
   /// Creates a [OpenAIModelOptions] from a JSON map.
   factory OpenAIModelOptions.fromJson(Map<String, dynamic> json) =>
@@ -51,8 +52,10 @@ base class OpenAIModelOptions {
     String? verbosity,
     String? transport,
     bool? store,
+    String? previousResponseId,
     String? reasoningSummary,
     bool? strict,
+    List<Map<String, dynamic>>? tools,
     int? timeout,
   }) {
     _json = {
@@ -71,8 +74,10 @@ base class OpenAIModelOptions {
       'verbosity': ?verbosity,
       'transport': ?transport,
       'store': ?store,
+      'previousResponseId': ?previousResponseId,
       'reasoningSummary': ?reasoningSummary,
       'strict': ?strict,
+      'tools': ?tools,
       'timeout': ?timeout,
     };
   }
@@ -317,19 +322,45 @@ base class OpenAIModelOptions {
 
   /// Whether OpenAI keeps the response. Responses transport only.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   bool? get store {
     return _json['store'] as bool?;
   }
 
   /// Whether OpenAI keeps the response. Responses transport only.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   set store(bool? value) {
     if (value == null) {
       _json.remove('store');
     } else {
       _json['store'] = value;
+    }
+  }
+
+  /// Continues from a response OpenAI stored. Responses transport only.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId {
+    return _json['previousResponseId'] as String?;
+  }
+
+  /// Continues from a response OpenAI stored. Responses transport only.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  set previousResponseId(String? value) {
+    if (value == null) {
+      _json.remove('previousResponseId');
+    } else {
+      _json['previousResponseId'] = value;
     }
   }
 
@@ -370,6 +401,28 @@ base class OpenAIModelOptions {
       _json.remove('strict');
     } else {
       _json['strict'] = value;
+    }
+  }
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
+  /// transport only.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  List<Map<String, dynamic>>? get tools {
+    return (_json['tools'] as List?)?.cast<Map<String, dynamic>>();
+  }
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
+  /// transport only.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  set tools(List<Map<String, dynamic>>? value) {
+    if (value == null) {
+      _json.remove('tools');
+    } else {
+      _json['tools'] = value;
     }
   }
 
@@ -465,11 +518,19 @@ base class _OpenAIModelOptionsTypeFactory
           'enum': ['chat_completions', 'responses'],
         },
         'store': <String, Object?>{'type': 'boolean'},
+        'previousResponseId': <String, Object?>{'type': 'string'},
         'reasoningSummary': <String, Object?>{
           'type': 'string',
           'enum': ['auto', 'concise', 'detailed'],
         },
         'strict': <String, Object?>{'type': 'boolean'},
+        'tools': <String, Object?>{
+          'type': 'array',
+          'items': <String, Object?>{
+            'type': 'object',
+            'additionalProperties': <String, Object?>{},
+          },
+        },
         'timeout': <String, Object?>{'type': 'integer'},
       },
     },
@@ -497,8 +558,10 @@ base class OpenAIResponsesFields {
     String? verbosity,
     String? transport,
     bool? store,
+    String? previousResponseId,
     String? reasoningSummary,
     bool? strict,
+    List<Map<String, dynamic>>? tools,
     int? timeout,
   }) {
     _json = {
@@ -513,8 +576,10 @@ base class OpenAIResponsesFields {
       'verbosity': ?verbosity,
       'transport': ?transport,
       'store': ?store,
+      'previousResponseId': ?previousResponseId,
       'reasoningSummary': ?reasoningSummary,
       'strict': ?strict,
+      'tools': ?tools,
       'timeout': ?timeout,
     };
   }
@@ -699,19 +764,45 @@ base class OpenAIResponsesFields {
 
   /// Whether OpenAI keeps the response.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   bool? get store {
     return _json['store'] as bool?;
   }
 
   /// Whether OpenAI keeps the response.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   set store(bool? value) {
     if (value == null) {
       _json.remove('store');
     } else {
       _json['store'] = value;
+    }
+  }
+
+  /// Continues from a response OpenAI stored.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId {
+    return _json['previousResponseId'] as String?;
+  }
+
+  /// Continues from a response OpenAI stored.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  set previousResponseId(String? value) {
+    if (value == null) {
+      _json.remove('previousResponseId');
+    } else {
+      _json['previousResponseId'] = value;
     }
   }
 
@@ -748,6 +839,26 @@ base class OpenAIResponsesFields {
       _json.remove('strict');
     } else {
       _json['strict'] = value;
+    }
+  }
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  List<Map<String, dynamic>>? get tools {
+    return (_json['tools'] as List?)?.cast<Map<String, dynamic>>();
+  }
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  set tools(List<Map<String, dynamic>>? value) {
+    if (value == null) {
+      _json.remove('tools');
+    } else {
+      _json['tools'] = value;
     }
   }
 
@@ -828,11 +939,19 @@ base class _OpenAIResponsesFieldsTypeFactory
           'enum': ['chat_completions', 'responses'],
         },
         'store': <String, Object?>{'type': 'boolean'},
+        'previousResponseId': <String, Object?>{'type': 'string'},
         'reasoningSummary': <String, Object?>{
           'type': 'string',
           'enum': ['auto', 'concise', 'detailed'],
         },
         'strict': <String, Object?>{'type': 'boolean'},
+        'tools': <String, Object?>{
+          'type': 'array',
+          'items': <String, Object?>{
+            'type': 'object',
+            'additionalProperties': <String, Object?>{},
+          },
+        },
         'timeout': <String, Object?>{'type': 'integer'},
       },
     },

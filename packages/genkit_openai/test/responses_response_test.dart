@@ -19,7 +19,7 @@ import 'package:test/test.dart';
 import 'responses_wire_client.dart';
 
 ModelResponse _map(Map<String, dynamic> response, {bool unwrapRoot = false}) =>
-    fromResponsesResponse(response, unwrapRoot: unwrapRoot);
+    fromResponsesResponse(response, unwrapRoot: unwrapRoot, stored: false);
 
 Matcher _throwsStatus(StatusCode status, [Object? message]) => throwsA(
   isA<GenkitException>()

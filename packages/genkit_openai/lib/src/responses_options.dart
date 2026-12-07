@@ -43,9 +43,10 @@ final class OpenAITransport {
 ///
 /// The options of both transports in one schema. `stop`, `presencePenalty`,
 /// `frequencyPenalty` and `seed` are Chat Completions settings and a Responses
-/// request does not send them. `store`, `strict` and `timeout` are Responses
-/// settings and a Chat Completions request does not send them. A Chat
-/// Completions request refuses `reasoningSummary` with INVALID_ARGUMENT.
+/// request does not send them. `store`, `strict`, the `tools` config key and
+/// `timeout` are Responses settings and a Chat Completions request does not
+/// send them. A Chat Completions request refuses `previousResponseId` and
+/// `reasoningSummary` with INVALID_ARGUMENT.
 @Schema()
 abstract class $OpenAIModelOptions {
   /// Model version override (e.g., 'gpt-4o-2024-08-06')
@@ -120,8 +121,17 @@ abstract class $OpenAIModelOptions {
 
   /// Whether OpenAI keeps the response. Responses transport only.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   bool? get store;
+
+  /// Continues from a response OpenAI stored. Responses transport only.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId;
 
   /// Asks a reasoning model for a summary of its reasoning. Responses
   /// transport only.
@@ -135,6 +145,13 @@ abstract class $OpenAIModelOptions {
   /// Completions. Strict mode needs every property listed in `required` and
   /// `additionalProperties: false` on every object.
   bool? get strict;
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
+  /// transport only.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  List<Map<String, dynamic>>? get tools;
 
   /// Request timeout in milliseconds. Responses transport only.
   ///
@@ -202,8 +219,17 @@ abstract class $OpenAIResponsesFields {
 
   /// Whether OpenAI keeps the response.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
   bool? get store;
+
+  /// Continues from a response OpenAI stored.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId;
 
   /// Asks a reasoning model for a summary of its reasoning.
   @StringField(enumValues: ['auto', 'concise', 'detailed'])
@@ -215,6 +241,12 @@ abstract class $OpenAIResponsesFields {
   /// Completions. Strict mode needs every property listed in `required` and
   /// `additionalProperties: false` on every object.
   bool? get strict;
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  List<Map<String, dynamic>>? get tools;
 
   /// Request timeout in milliseconds.
   ///
@@ -238,8 +270,10 @@ final class OpenAIResponsesOptions extends OpenAIResponsesFields {
     super.reasoningEffort,
     super.verbosity,
     super.store,
+    super.previousResponseId,
     super.reasoningSummary,
     super.strict,
+    super.tools,
     super.timeout,
     String? transport,
   }) : super(transport: transport ?? OpenAITransport.responses.wireName);
@@ -264,7 +298,10 @@ final class OpenAIResponsesOptions extends OpenAIResponsesFields {
 
 /// Responses transport config keys with no Chat Completions meaning, which a
 /// Chat Completions request refuses rather than drops.
-const responsesOnlyConfigKeys = <String>['reasoningSummary'];
+const responsesOnlyConfigKeys = <String>[
+  'previousResponseId',
+  'reasoningSummary',
+];
 
 /// Resolves the transport for one request.
 ///

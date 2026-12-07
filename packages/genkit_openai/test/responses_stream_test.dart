@@ -133,7 +133,11 @@ void main() {
               as Map<String, dynamic>;
       expect(
         result.message!.toJson(),
-        fromResponsesResponse(terminal, unwrapRoot: false).message!.toJson(),
+        fromResponsesResponse(
+          terminal,
+          unwrapRoot: false,
+          stored: false,
+        ).message!.toJson(),
       );
     },
   );
@@ -390,6 +394,27 @@ void main() {
       });
       expect(streamedInputs(), isEmpty);
     });
+  });
+
+  test('a generated image streams as a media chunk', () async {
+    final image = {
+      'id': 'ig_1',
+      'type': 'image_generation_call',
+      'status': 'completed',
+      'output_format': 'png',
+      'result': '/9j/4AAQSkZJRgABAQ==',
+    };
+    await stream([
+      _sse([
+        {'type': 'response.output_item.done', 'output_index': 0, 'item': image},
+        _completed(responseJson(output: [image])),
+      ]),
+    ]);
+    final media = [
+      for (final c in chunks) ...c.content,
+    ].where((p) => p.isMedia).single.media!;
+    expect(media.contentType, 'image/jpeg');
+    expect(media.url, 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==');
   });
 
   test('a model that does not stream answers in one chunk', () async {

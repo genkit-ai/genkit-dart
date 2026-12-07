@@ -42,11 +42,13 @@ StatusCode responsesFailureStatus(Object? code) {
 /// Maps a Responses API response object to a [ModelResponse].
 ///
 /// [unwrapRoot] unwraps the text of a reply whose schema root was wrapped.
+/// [stored] is the request's `store` value, kept on the message.
 /// Throws for a failed or unfinished response, and UNIMPLEMENTED for an
 /// output item that needs an action from the caller.
 ModelResponse fromResponsesResponse(
   Map<String, dynamic> response, {
   required bool unwrapRoot,
+  required bool stored,
 }) {
   final status = response['status'];
   if (status == 'failed') {
@@ -92,7 +94,10 @@ ModelResponse fromResponsesResponse(
     role: Role.model,
     content: parts,
     metadata: {
-      openAIMetadataKey: {responseIdMetadataKey: ?response['id']},
+      openAIMetadataKey: {
+        responseIdMetadataKey: ?response['id'],
+        storedMetadataKey: stored,
+      },
     },
   );
   if (unwrapRoot && !output.any((item) => item['type'] == 'function_call')) {
