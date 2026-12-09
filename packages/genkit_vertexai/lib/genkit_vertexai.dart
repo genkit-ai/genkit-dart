@@ -112,7 +112,7 @@ class VertexAiPluginHandle {
   }
 
   /// A [ModelRef] for the Gemini video model [name] (e.g.
-  /// `gemini-omni-1.1-flash-preview`).
+  /// `gemini-omni-1.2-flash`).
   ///
   /// Carries [GeminiVideoOptions]: the [GeminiOptions] fields plus
   /// `videoFormat` (aspect ratio, resolution, delivery, gcsUri) and

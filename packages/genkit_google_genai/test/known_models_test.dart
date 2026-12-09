@@ -48,11 +48,13 @@ void main() {
       'gemini-3.1-flash-lite-image': GeminiModelFamily.image,
       'gemini-3-pro-image-preview': GeminiModelFamily.image,
       'gemini-nano-banana-2.1': GeminiModelFamily.image,
-      'gemini-omni-1.1-flash': GeminiModelFamily.video,
+      'gemini-omni-1.2-flash': GeminiModelFamily.video,
       'gemini-omni-future': GeminiModelFamily.video,
       'gemini-2.5-flash-preview-tts': GeminiModelFamily.tts,
       'gemini-3.1-flash-tts-preview': GeminiModelFamily.tts,
       'gemini-2.5-flash-tts': GeminiModelFamily.tts,
+      'gemini-3.5-transcribe': GeminiModelFamily.transcribe,
+      'gemini-9.9-transcribe': GeminiModelFamily.transcribe,
     };
 
     for (final MapEntry(key: name, value: family) in cases.entries) {
@@ -88,6 +90,23 @@ void main() {
         GeminiModelFamily.video.customOptions,
         same(GeminiVideoOptions.$schema),
       );
+      expect(
+        GeminiModelFamily.transcribe.customOptions,
+        same(GeminiTranscribeOptions.$schema),
+      );
+    });
+
+    test('transcribe carries the transcribe profile (audio in, text out, no '
+        'tools or constrained output)', () {
+      expect(GeminiModelFamily.transcribe.supports, {
+        'multiturn': true,
+        'media': true,
+        'tools': false,
+        'toolChoice': false,
+        'systemRole': true,
+        'constrained': false,
+        'output': ['text'],
+      });
     });
 
     test('the Gemini option types share every GeminiOptions field', () {
@@ -107,6 +126,10 @@ void main() {
       expect(
         fieldsOf(GeminiVideoOptions.$schema),
         shared.union({'videoFormat', 'videoConfig'}),
+      );
+      expect(
+        fieldsOf(GeminiTranscribeOptions.$schema),
+        shared.union({'transcriptionConfig'}),
       );
     });
 
@@ -155,12 +178,14 @@ void main() {
         'imageConfig',
         'videoFormat',
         'videoConfig',
+        'transcriptionConfig',
       };
       for (final type in [
         GeminiOptions.$schema,
         GeminiTtsOptions.$schema,
         GeminiImageOptions.$schema,
         GeminiVideoOptions.$schema,
+        GeminiTranscribeOptions.$schema,
       ]) {
         final definition = type.schemaMetadata!.definition;
         for (final field in (definition['properties'] as Map).keys) {
@@ -244,6 +269,9 @@ void main() {
           'gemini-pro-latest',
           'gemini-flash-latest',
           'gemini-flash-lite-latest',
+          'gemini-4-carbon',
+          'gemini-4-neon',
+          'gemini-4-hydrogen',
           'gemini-4-argon',
           'gemini-3.8-flash',
           'gemini-3.6-flash',
@@ -276,7 +304,14 @@ void main() {
           for (final model in KnownGeminiModel.values)
             if (model.family == GeminiModelFamily.video) model.id,
         },
-        {'gemini-omni-1.1-flash'},
+        {'gemini-omni-1.2-flash'},
+      );
+      expect(
+        {
+          for (final model in KnownGeminiModel.values)
+            if (model.family == GeminiModelFamily.transcribe) model.id,
+        },
+        {'gemini-3.5-transcribe'},
       );
       expect(
         {
@@ -300,15 +335,14 @@ void main() {
             if (model.hidden) model.id: model.stage,
         },
         {
-          'gemini-2.5-pro': GeminiModelStage.legacy,
-          'gemini-2.5-flash': GeminiModelStage.legacy,
+          'gemini-2.5-pro': GeminiModelStage.deprecated,
+          'gemini-2.5-flash': GeminiModelStage.deprecated,
           'gemini-2.5-flash-lite': GeminiModelStage.legacy,
           'gemini-2.5-flash-image': GeminiModelStage.legacy,
           'gemini-2.5-flash-preview-tts': GeminiModelStage.deprecated,
           'gemini-2.5-pro-preview-tts': GeminiModelStage.deprecated,
           'gemini-3.1-flash-tts-preview': GeminiModelStage.deprecated,
           'gemini-3.5-flash': GeminiModelStage.deprecated,
-          'gemini-3.1-flash-image': GeminiModelStage.deprecated,
         },
       );
     });

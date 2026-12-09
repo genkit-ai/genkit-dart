@@ -32,6 +32,19 @@ import 'package:genkit_google_genai/common.dart';
 // Interactions API isn't supported. `gemini-3.6-flash` is left out, as in JS
 // (it shuts down Nov 19 2026); unlisted, it uses the Interactions API.
 enum KnownVertexGeminiModel {
+  gemini4Carbon('gemini-4-carbon', 'Gemini 4 Carbon'),
+  // Allowlist only.
+  gemini4CarbonCyberPermissive(
+    'gemini-4-carbon-cyber-permissive',
+    'Gemini 4 Carbon Cyber Permissive',
+  ),
+  gemini4Neon('gemini-4-neon', 'Gemini 4 Neon'),
+  // Allowlist only.
+  gemini4NeonCyberPermissive(
+    'gemini-4-neon-cyber-permissive',
+    'Gemini 4 Neon Cyber Permissive',
+  ),
+  gemini4Hydrogen('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
   gemini4Argon('gemini-4-argon', 'Gemini 4 Argon'),
   // Allowlist only.
   gemini4ArgonCyberPermissive(
@@ -121,6 +134,11 @@ enum KnownVertexGeminiModel {
   ),
 
   // Omni video models use the Interactions API.
+  geminiOmni12Flash(
+    'gemini-omni-1.2-flash',
+    'Gemini Omni 1.2 Flash',
+    family: .video,
+  ),
   geminiOmni11FlashPreview(
     'gemini-omni-1.1-flash-preview',
     'Gemini Omni 1.1 Flash Preview',
@@ -134,9 +152,9 @@ enum KnownVertexGeminiModel {
 
   // Hidden (JS HIDDEN_MODELS): no longer suggested, but still served. They
   // still resolve and are still listed, with their stage. Retirement date
-  // Oct 20 2026; kept until the server stops serving them. They aren't on
-  // the Interactions API, so they must stay listed: unlisted names would be
-  // sent to the Interactions API.
+  // Oct 20 2026, but still answering on Nov 30 2026; kept until the server
+  // stops serving them. They aren't on the Interactions API, so they must
+  // stay listed: unlisted names would be sent to the Interactions API.
   gemini25Pro(
     'gemini-2.5-pro',
     'Gemini 2.5 Pro',
@@ -218,7 +236,7 @@ bool vertexUsesInteractions(String modelName) =>
     vertexAiKnownInteractions[modelName] ??
     switch (GeminiModelFamily.of(modelName)) {
       .image || .tts => false,
-      .text || .video => true,
+      .text || .video || .transcribe => true,
     };
 
 /// Lyria models the vertexAI plugin curates (JS vertexai/lyria.ts

@@ -421,7 +421,7 @@ void main(List<String> args) async {
     outputSchema: Media.$schema,
     fn: (prompt, _) async {
       final response = await ai.generate(
-        model: googleAI.geminiVideo('gemini-omni-1.1-flash'),
+        model: googleAI.geminiVideo('gemini-omni-1.2-flash'),
         prompt: prompt,
         // A small portrait video, to keep generation quick.
         config: GeminiVideoOptions(

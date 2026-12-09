@@ -71,6 +71,19 @@ class GoogleGenAiPluginHandle {
     return modelRef('googleai/$name', customOptions: GeminiTtsOptions.$schema);
   }
 
+  /// A [ModelRef] for the Gemini speech-to-text model [name] (e.g.
+  /// `gemini-3.5-transcribe`).
+  ///
+  /// Carries [GeminiTranscribeOptions]: the [GeminiOptions] fields plus
+  /// `transcriptionConfig` (language hints, custom vocabulary, mode). Use it
+  /// for any `-transcribe` name, curated or not.
+  ModelRef<GeminiTranscribeOptions> geminiTranscribe(String name) {
+    return modelRef(
+      'googleai/$name',
+      customOptions: GeminiTranscribeOptions.$schema,
+    );
+  }
+
   /// A [ModelRef] for the Gemini image model [name] (e.g.
   /// `gemini-nano-banana-2.1`).
   ///
@@ -85,7 +98,7 @@ class GoogleGenAiPluginHandle {
   }
 
   /// A [ModelRef] for the Gemini video model [name] (e.g.
-  /// `gemini-omni-1.1-flash`).
+  /// `gemini-omni-1.2-flash`).
   ///
   /// Carries [GeminiVideoOptions]: the [GeminiOptions] fields plus
   /// `videoFormat` (aspect ratio, resolution, delivery) and `videoConfig`

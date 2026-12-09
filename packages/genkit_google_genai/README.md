@@ -144,7 +144,7 @@ final image = response.media;
 
 ```dart
 final response = await ai.generate(
-  model: googleAI.geminiVideo('gemini-omni-1.1-flash'),
+  model: googleAI.geminiVideo('gemini-omni-1.2-flash'),
   prompt: 'An origami butterfly flaps its wings and flies out of the window.',
   config: GeminiVideoOptions(
     videoFormat: GeminiVideoFormat(aspectRatio: '16:9', resolution: '720p'),
@@ -162,13 +162,49 @@ final video = response.media;
 - `videoFormat` sets `aspectRatio` (`16:9`, the default, or `9:16`) and
   `resolution` (`360p`, `720p` (the default), `1080p` or `4k`).
   `delivery: 'uri'` returns a Files API URI instead of inline data, which is
-  recommended for large videos; it requires `store: true`.
+  recommended for large videos; it requires `store: true`. `duration` sets
+  the length in whole seconds (e.g. `'8s'`; 3s to 15s, 10s by default).
 - `videoConfig.task` (`text_to_video`, `image_to_video`,
   `reference_to_video`, `edit`, `extend`) tells the model which kind of
   generation to do; without it, the model infers it from the prompt.
 - To edit a generated video in a follow-up turn, set `store: true` and pass
   the previous response's messages.
 - Tools aren't supported.
+
+### Speech-to-text (`gemini-3.5-transcribe`)
+
+```dart
+final response = await ai.generate(
+  model: googleAI.geminiTranscribe('gemini-3.5-transcribe'),
+  messages: [
+    Message(
+      role: Role.user,
+      content: [MediaPart(media: Media(url: audioUrl, contentType: 'audio/wav'))],
+    ),
+  ],
+  config: GeminiTranscribeOptions(
+    transcriptionConfig: GeminiTranscriptionConfig(
+      languageCodes: ['en-US'], // optional; detected automatically otherwise
+      mode: {
+        'type': 'verbatim',
+        'timestampGranularities': ['word'],
+        'diarizationMode': 'speaker',
+      },
+    ),
+  ),
+);
+
+final transcript = response.text;
+```
+
+- With word timestamps or diarization, each word (`text`, `start_offset`,
+  `end_offset`, `speaker`) is a `word_info` annotation in the text part's
+  `metadata['annotations']`.
+- `mode` can also be `'smart'` (removes disfluencies and applies
+  formatting) or `{'type': 'smart', 'sourceText': ...}` to edit existing
+  text with spoken instructions.
+- `customVocabulary` biases recognition toward your terms; it can't be
+  combined with word timestamps or diarization.
 
 ### Music generation (Lyria)
 

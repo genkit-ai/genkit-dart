@@ -393,6 +393,79 @@ void main(List<String> args) async {
     },
   );
 
+  // --- Speech-to-text (gemini-3.5-transcribe) ---
+  // The audio is made on the fly with a TTS model (two voices, so
+  // diarization has something to label), then transcribed. Word timestamps
+  // and speaker labels come back as word_info annotations in the text part's
+  // metadata.
+  Future<Media> speechForTranscription() async {
+    final response = await ai.generate(
+      model: googleAI.geminiTts('gemini-3.8-flash-tts'),
+      promptParts: _joeAndJane(),
+      config: GeminiTtsOptions(speechConfig: _joeAndJaneVoices),
+    );
+    return response.media ?? (throw Exception('No audio generated'));
+  }
+
+  // Known server issue (Dec 2026): with customVocabulary set, the server
+  // returns only the first speaker's line. The request is correct, so the
+  // flow keeps sending it; without the vocabulary both lines come back.
+  ai.defineFlow(
+    name: 'transcribeSpeech',
+    outputSchema: .map(.string(), .dynamicSchema()),
+    fn: (_, _) async {
+      final audio = await speechForTranscription();
+      final response = await ai.generate(
+        model: googleAI.geminiTranscribe('gemini-3.5-transcribe'),
+        messages: [
+          Message(
+            role: Role.user,
+            content: [MediaPart(media: audio)],
+          ),
+        ],
+        config: GeminiTranscribeOptions(
+          transcriptionConfig: GeminiTranscriptionConfig(
+            languageCodes: ['en-US'],
+            customVocabulary: ['Genkit'],
+          ),
+        ),
+      );
+      return {'audio': audio.url, 'transcript': response.text};
+    },
+  );
+
+  ai.defineFlow(
+    name: 'transcribeSpeakersAndTimestamps',
+    outputSchema: .map(.string(), .dynamicSchema()),
+    fn: (_, _) async {
+      final audio = await speechForTranscription();
+      final response = await ai.generate(
+        model: googleAI.geminiTranscribe('gemini-3.5-transcribe'),
+        messages: [
+          Message(
+            role: Role.user,
+            content: [MediaPart(media: audio)],
+          ),
+        ],
+        config: GeminiTranscribeOptions(
+          transcriptionConfig: GeminiTranscriptionConfig(
+            mode: {
+              'type': 'verbatim',
+              'timestampGranularities': ['word'],
+              'diarizationMode': 'speaker',
+            },
+          ),
+        ),
+      );
+      final words = [
+        for (final part in response.message?.content ?? const <Part>[])
+          if (part.metadata?['annotations'] case final List annotations)
+            ...annotations,
+      ];
+      return {'audio': audio.url, 'transcript': response.text, 'words': words};
+    },
+  );
+
   // --- Interactions API flows ---
   // Newer models (and the -latest aliases) are called through the
   // Interactions API; the flows below use features only that API has.
@@ -475,13 +548,15 @@ void main(List<String> args) async {
   );
 
   // Thinking levels (Interactions models have no thinking budget).
+  // gemini-4-neon (like gemini-4-hydrogen) supports XHIGH as well; Gemini 4
+  // models don't support MINIMAL.
   ai.defineFlow(
     name: 'thinkingLevel',
-    inputSchema: .string(defaultValue: 'LOW'),
+    inputSchema: .string(defaultValue: 'XHIGH'),
     outputSchema: Message.$schema,
     fn: (level, _) async {
       final response = await ai.generate(
-        model: googleAI.gemini('gemini-3.8-flash'),
+        model: googleAI.gemini('gemini-4-neon'),
         prompt:
             'Alice, Bob, and Carol each live in a different house on the '
             'same street: red, green, and blue. The person who lives in the '
@@ -747,12 +822,14 @@ void main(List<String> args) async {
     outputSchema: Media.$schema,
     fn: (prompt, _) async {
       final response = await ai.generate(
-        model: googleAI.geminiVideo('gemini-omni-1.1-flash'),
+        model: googleAI.geminiVideo('gemini-omni-1.2-flash'),
         prompt: prompt,
         config: GeminiVideoOptions(
           videoFormat: GeminiVideoFormat(
             aspectRatio: '9:16',
             resolution: '360p',
+            // Whole seconds, 3s to 15s (10s by default).
+            duration: '4s',
           ),
           // Optional: the model infers the task from the prompt if not set.
           videoConfig: GeminiVideoConfig(task: 'text_to_video'),

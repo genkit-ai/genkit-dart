@@ -585,9 +585,22 @@ void _configTests() {
         contains(
           'thinkingConfig.thinkingBudget is not supported by '
           "'gemini-3.8-flash' and was ignored. Use "
-          "thinkingConfig.thinkingLevel ('LOW' | 'MEDIUM' | 'HIGH') instead.",
+          "thinkingConfig.thinkingLevel ('LOW' | 'MEDIUM' | 'HIGH', or "
+          "'XHIGH' where the model supports it) instead.",
         ),
       );
+    });
+
+    test('accepts thinkingLevel XHIGH and sends it as xhigh', () async {
+      final plugin = InteractionsWirePlugin();
+      await _run(
+        plugin,
+        model: 'gemini-4-neon',
+        config: {
+          'thinkingConfig': {'thinkingLevel': 'XHIGH'},
+        },
+      );
+      expect(plugin.lastBody['generation_config'], {'thinking_level': 'xhigh'});
     });
 
     test('thinkingBudget: 0 is dropped with its own warning (thinking '
@@ -969,9 +982,13 @@ void _toolAndFormatOptionTests() {
       final plugin = InteractionsWirePlugin();
       await _run(
         plugin,
-        model: 'gemini-omni-1.1-flash',
+        model: 'gemini-omni-1.2-flash',
         config: {
-          'videoFormat': {'aspectRatio': '9:16', 'resolution': '1080p'},
+          'videoFormat': {
+            'aspectRatio': '9:16',
+            'resolution': '1080p',
+            'duration': '8s',
+          },
           'videoConfig': {'task': 'text_to_video'},
         },
       );
@@ -980,11 +997,66 @@ void _toolAndFormatOptionTests() {
         'type': 'video',
         'aspect_ratio': '9:16',
         'resolution': '1080p',
+        'duration': '8s',
       });
       expect(body['generation_config'], {
         'video_config': {'task': 'text_to_video'},
       });
       expect(warnings, isEmpty);
+    });
+
+    group('transcriptionConfig', () {
+      Future<Object?> sent(Map<String, Object?> transcriptionConfig) async {
+        final plugin = InteractionsWirePlugin();
+        await _run(
+          plugin,
+          model: 'gemini-3.5-transcribe',
+          config: {'transcriptionConfig': transcriptionConfig},
+        );
+        return (plugin.lastBody['generation_config']
+            as Map)['transcription_config'];
+      }
+
+      test(
+        'sends camelCase fields in snake_case, nested mode fields too',
+        () async {
+          expect(
+            await sent({
+              'languageCodes': ['en-US'],
+              'mode': {
+                'type': 'verbatim',
+                'timestampGranularities': ['word'],
+                'diarizationMode': 'speaker',
+              },
+            }),
+            {
+              'language_codes': ['en-US'],
+              'mode': {
+                'type': 'verbatim',
+                'timestamp_granularities': ['word'],
+                'diarization_mode': 'speaker',
+              },
+            },
+          );
+        },
+      );
+
+      test('sends snake_case input unchanged', () async {
+        expect(
+          await sent({
+            'customVocabulary': ['Genkit', 'BigQuery'],
+            'mode': {'type': 'smart', 'source_text': 'Meet at 2 PM.'},
+          }),
+          {
+            'custom_vocabulary': ['Genkit', 'BigQuery'],
+            'mode': {'type': 'smart', 'source_text': 'Meet at 2 PM.'},
+          },
+        );
+      });
+
+      test("sends mode 'smart' as a string", () async {
+        expect(await sent({'mode': 'smart'}), {'mode': 'smart'});
+      });
     });
 
     test('drops the vertexAI-only options with a warning, once per model '
@@ -1000,7 +1072,7 @@ void _toolAndFormatOptionTests() {
         'payGo': 'flex',
         'videoFormat': {'resolution': '720p', 'gcsUri': 'gs://bucket/out'},
       };
-      const model = 'gemini-omni-1.1-flash';
+      const model = 'gemini-omni-1.2-flash';
       await _run(plugin, model: model, config: config);
       await _run(plugin, model: model, config: config);
 

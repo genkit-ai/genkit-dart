@@ -166,12 +166,20 @@ void _formatOptionTests() {
         'audioFormat': {'mimeType': 'audio/wav'},
         'videoFormat': {'aspectRatio': '9:16'},
         'videoConfig': {'task': 'text_to_video'},
+        'transcriptionConfig': {
+          'languageCodes': ['en-US'],
+        },
       };
       await _bodyFor(plugin, model: _ttsModel, config: config);
       final body = await _bodyFor(plugin, model: _ttsModel, config: config);
 
       final generationConfig = body['generationConfig'] as Map;
-      for (final key in ['audioFormat', 'videoFormat', 'videoConfig']) {
+      for (final key in [
+        'audioFormat',
+        'videoFormat',
+        'videoConfig',
+        'transcriptionConfig',
+      ]) {
         expect(generationConfig, isNot(contains(key)));
         expect(body, isNot(contains(key)));
       }
@@ -181,6 +189,7 @@ void _formatOptionTests() {
         dropped('audioFormat'),
         dropped('videoFormat'),
         dropped('videoConfig'),
+        dropped('transcriptionConfig'),
       ]);
     });
   });

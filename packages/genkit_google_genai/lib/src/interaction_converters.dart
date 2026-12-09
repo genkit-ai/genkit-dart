@@ -2492,7 +2492,8 @@ class InteractionStreamAssembler {
 /// Hints for config fields the Interactions API doesn't support.
 const _droppedConfigFieldHints = {
   'thinkingConfig.thinkingBudget':
-      " Use thinkingConfig.thinkingLevel ('LOW' | 'MEDIUM' | 'HIGH') instead.",
+      " Use thinkingConfig.thinkingLevel ('LOW' | 'MEDIUM' | 'HIGH', or "
+      "'XHIGH' where the model supports it) instead.",
   'functionCallingConfig.allowedFunctionNames':
       " It only applies with mode 'ANY' or 'VALIDATED'.",
 };
