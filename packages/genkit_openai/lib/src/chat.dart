@@ -132,8 +132,9 @@ ResponseFormat? buildOpenAIResponseFormat({
     }
 
     // Flattened because OpenAI needs `type` at the top level, so `$ref`/
-    // `$defs` have to be resolved away first.
-    final flat = schema.flatten();
+    // `$defs` have to be resolved away first. A recursive schema cannot be
+    // inlined, so it keeps its `$defs` and has its root definition promoted.
+    final flat = schema.flatten(refStrategy: .bestEffort);
     return ResponseFormat.jsonSchema(
       name: 'output',
       schema: wrapRoot ? wrapSchemaRoot(flat) : flat,
@@ -177,7 +178,7 @@ bool needsRootWrapper({
     supportsJsonSchema &&
     schema != null &&
     isJsonStructuredOutput(format, contentType) &&
-    !hasObjectRoot(schema.flatten());
+    !hasObjectRoot(schema.flatten(refStrategy: .bestEffort));
 
 /// The JSON instruction a `json_object`-only host needs in the prompt.
 ///

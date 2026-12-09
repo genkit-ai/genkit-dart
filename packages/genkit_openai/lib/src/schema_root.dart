@@ -32,12 +32,18 @@ bool hasObjectRoot(Map<String, dynamic> schema) => schema['type'] == 'object';
 
 /// Wraps [schema] as the single required property of an object schema.
 ///
-/// The schema has already been flattened, so it holds no `$ref` or `$defs`
-/// that the move could break. `$schema` stays at the root.
+/// The schema has already been flattened, so the only `$ref`s left are those
+/// of a recursive schema, which point into its `$defs` or `definitions`.
+/// Those and `$schema` stay at the root, where the `$ref`s still find them.
+/// A recursive `$ref` to `#` is not rewritten, so after wrapping it points at
+/// the wrapper rather than the schema it meant.
 Map<String, dynamic> wrapSchemaRoot(Map<String, dynamic> schema) {
-  final inner = Map<String, dynamic>.of(schema)..remove(r'$schema');
+  const rootKeys = [r'$schema', r'$defs', 'definitions'];
+  final inner = Map<String, dynamic>.of(schema)
+    ..removeWhere((key, _) => rootKeys.contains(key));
   return {
-    if (schema.containsKey(r'$schema')) r'$schema': schema[r'$schema'],
+    for (final key in rootKeys)
+      if (schema.containsKey(key)) key: schema[key],
     'type': 'object',
     'properties': {wrapperKey: inner},
     'required': [wrapperKey],
