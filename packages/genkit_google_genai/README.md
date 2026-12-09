@@ -247,6 +247,43 @@ final response = await ai.generate(
 - System messages are sent as user messages (the agent has no system
   instruction).
 
+### Plugin and request options
+
+```dart
+final ai = Genkit(
+  plugins: [
+    googleAI(
+      apiVersion: 'v1',
+      customHeaders: {'X-My-Header': 'value'},
+      experimentalDebugTraces: true,
+    ),
+  ],
+);
+
+final response = await ai.generate(
+  model: googleAI.gemini('gemini-3.8-flash'),
+  // A request's own options win over the plugin's.
+  config: GeminiOptions(apiVersion: 'v1beta'),
+  prompt: 'Tell me a joke.',
+);
+```
+
+- **`apiVersion`:** the API version in request paths (`v1beta` by
+  default). Set it on the plugin, or per request in `GeminiOptions` (also
+  in `LyriaOptions` and `AntigravityOptions`). `v1` serves both APIs, but
+  not the `-latest` aliases or features that are only in `v1beta`.
+- **`baseUrl`:** replaces `https://generativelanguage.googleapis.com/`,
+  e.g. for a proxy that speaks the same REST API. Set it on the plugin or
+  per request.
+- **`customHeaders`:** headers added to every request. Naming a header the
+  plugin sets itself (`x-goog-api-key`, `x-goog-api-client`,
+  `Api-Revision`) throws an `ArgumentError`.
+- **`experimentalDebugTraces`:** each model API call (generateContent,
+  Interactions, embeddings) gets an `httpRequest` trace span with the
+  endpoint, the request body, the headers (the API key hidden) and the
+  response; streamed calls show `[Streaming Response]` instead.
+  Experimental: the option and the span's shape may change.
+
 ## Interactions API and `response.raw`
 
 Newer Gemini models are called through Google's **Interactions API**

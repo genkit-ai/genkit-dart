@@ -33,6 +33,18 @@ class GoogleGenAiPluginImpl extends CommonGoogleGenPlugin {
   /// Defaults to `https://generativelanguage.googleapis.com/`.
   final String? baseUrl;
 
+  /// The API version in request paths (default `v1beta`).
+  final String? apiVersion;
+
+  /// Headers added to every request (JS `customHeaders`). Naming one of the
+  /// headers the plugin sets itself (`x-goog-api-key`, `x-goog-api-client`,
+  /// `Api-Revision`, in any letter case) throws an [ArgumentError].
+  final Map<String, String>? customHeaders;
+
+  /// Whether each model API call gets an `httpRequest` trace span (JS
+  /// `experimental_debugTraces`).
+  final bool experimentalDebugTraces;
+
   /// Test-only HTTP transport. When set it replaces the API-key client for
   /// every request (any per-request `apiKey` option is ignored) and is never
   /// closed by the plugin; the caller owns its lifecycle.
@@ -48,9 +60,33 @@ class GoogleGenAiPluginImpl extends CommonGoogleGenPlugin {
   GoogleGenAiPluginImpl({
     this.apiKey,
     this.baseUrl,
+    this.apiVersion,
+    this.customHeaders,
+    this.experimentalDebugTraces = false,
     this.httpClient,
     this.store,
-  });
+  }) {
+    // JS leaves these out silently; throwing shows the mistake at startup
+    // instead of in a debug span. The API client still leaves them out.
+    for (final header in customHeaders?.keys ?? const <String>[]) {
+      if (_pluginHeaders.contains(header.toLowerCase())) {
+        // The header name, not the map: other values may be secrets.
+        throw ArgumentError.value(
+          header,
+          'customHeaders',
+          'The plugin sets this header itself',
+        );
+      }
+    }
+  }
+
+  /// The headers the plugin sets itself (lower case), which
+  /// [customHeaders] can't name.
+  static const _pluginHeaders = {
+    'x-goog-api-key',
+    'x-goog-api-client',
+    'api-revision',
+  };
 
   @override
   String get name => 'googleai';
@@ -95,16 +131,52 @@ class GoogleGenAiPluginImpl extends CommonGoogleGenPlugin {
   bool get interactionSafetyBlockNoneAsOff => true;
 
   @override
-  Future<GenerativeLanguageBaseClient> getApiClient([
-    String? requestApiKey,
-  ]) async {
+  Future<GenerativeLanguageBaseClient> getApiClient([String? requestApiKey]) =>
+      _apiClient(apiKey: requestApiKey);
+
+  /// Applies the request's `apiKey`, `baseUrl` and `apiVersion` (each wins
+  /// over the plugin's when set, as in JS calculateRequestOptions). Without
+  /// a `baseUrl` or `apiVersion` it's [getApiClient], so a subclass that
+  /// overrides that keeps working.
+  @override
+  Future<GenerativeLanguageBaseClient> getApiClientForRequest(
+    Map<String, dynamic>? config,
+  ) {
+    final options = config == null ? null : GeminiOptions.$schema.parse(config);
+    final baseUrl = _nonEmpty(options?.baseUrl);
+    final apiVersion = _nonEmpty(options?.apiVersion);
+    if (baseUrl == null && apiVersion == null) {
+      return getApiClient(options?.apiKey);
+    }
+    return _apiClient(
+      apiKey: options?.apiKey,
+      baseUrl: baseUrl,
+      apiVersion: apiVersion,
+    );
+  }
+
+  Future<GenerativeLanguageBaseClient> _apiClient({
+    String? apiKey,
+    String? baseUrl,
+    String? apiVersion,
+  }) async {
     final injected = httpClient;
-    final url = baseUrl ?? 'https://generativelanguage.googleapis.com/';
+    final url =
+        _nonEmpty(baseUrl) ??
+        _nonEmpty(this.baseUrl) ??
+        'https://generativelanguage.googleapis.com/';
+    final version =
+        _nonEmpty(apiVersion) ?? _nonEmpty(this.apiVersion) ?? 'v1beta';
     return GenerativeLanguageBaseClient(
       baseUrl: url.endsWith('/') ? url : '$url/',
-      client: injected != null
-          ? NonClosingClient(injected)
-          : httpClientFromApiKey(requestApiKey ?? apiKey),
+      apiUrlPrefix: '$version/',
+      // An injected (test) transport is used without an API key.
+      client: injected != null ? NonClosingClient(injected) : http.Client(),
+      apiKey: injected != null
+          ? null
+          : resolveApiKey(_nonEmpty(apiKey) ?? this.apiKey),
+      headers: customHeaders ?? const {},
+      debugTraces: experimentalDebugTraces,
     );
   }
 
@@ -277,6 +349,7 @@ class GoogleGenAiPluginImpl extends CommonGoogleGenPlugin {
           return EmbedResponse(embeddings: []);
         }
         final service = await getApiClient();
+        final disposeAbort = service.abortOn(ctx.cancel);
         try {
           final options = req.options != null
               ? GoogleGenAiEmbedderOptions.fromJson(req.options!)
@@ -290,11 +363,19 @@ class GoogleGenAiPluginImpl extends CommonGoogleGenPlugin {
             ),
           );
         } catch (e, stack) {
+          // A cancellation carries the caller's token and reason; the
+          // aborted request's error has neither.
+          ctx.cancel?.throwIfCancelled();
           throw handleException(e, stack);
         } finally {
+          disposeAbort();
           service.client.close();
         }
       },
     );
   }
 }
+
+/// [value], or null when it's null or empty (an empty option is not set).
+String? _nonEmpty(String? value) =>
+    value == null || value.isEmpty ? null : value;
