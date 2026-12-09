@@ -16,7 +16,6 @@ import 'dart:convert';
 
 import 'package:genkit/plugin.dart';
 import 'package:openai_dart/openai_dart.dart';
-import 'package:schemantic/provider_schema.dart';
 import 'package:schemantic/schemantic.dart';
 
 import 'schema_root.dart';
@@ -133,9 +132,8 @@ ResponseFormat? buildOpenAIResponseFormat({
     }
 
     // Flattened because OpenAI needs `type` at the top level, so `$ref`/
-    // `$defs` have to be resolved away first. A recursive schema cannot be
-    // inlined, so it keeps its `$defs` and has its root definition promoted.
-    final flat = schema.flattenForProviders();
+    // `$defs` have to be resolved away first.
+    final flat = schema.flatten();
     return ResponseFormat.jsonSchema(
       name: 'output',
       schema: wrapRoot ? wrapSchemaRoot(flat) : flat,
@@ -179,7 +177,7 @@ bool needsRootWrapper({
     supportsJsonSchema &&
     schema != null &&
     isJsonStructuredOutput(format, contentType) &&
-    !hasObjectRoot(schema.flattenForProviders());
+    !hasObjectRoot(schema.flatten());
 
 /// The JSON instruction a `json_object`-only host needs in the prompt.
 ///

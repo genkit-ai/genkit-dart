@@ -12,6 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+/// What [SchemaFlatten.flatten] does with a `$ref` it cannot inline.
+enum FlattenRefStrategy {
+  /// Inline every local `$ref`; throw [FormatException] on a cycle or a ref
+  /// that does not resolve.
+  strict,
+
+  /// On a cycle, keep the schema's `$ref`s and definitions, and promote the
+  /// definition the root `$ref` names to the root. A ref that does not
+  /// resolve still throws.
+  keepRecursive,
+
+  /// As [keepRecursive], and a ref that does not resolve is kept too.
+  bestEffort,
+}
+
 extension SchemaFlatten on Map<String, Object?> {
   /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
   ///
@@ -21,30 +36,35 @@ extension SchemaFlatten on Map<String, Object?> {
   /// and refs to other documents, are left as they are, and so are values
   /// under `const`, `default`, `enum` and `examples`, which are data.
   ///
-  /// Throws [FormatException] if the `$ref`s recurse, or if a local `$ref`
-  /// does not resolve to a schema, whichever it reaches first.
-  Map<String, Object?> flatten() => _flatten(this);
-}
-
-/// A workaround for model provider APIs, which want a tool or output schema
-/// without `$ref`s and with an object at the root. Not for general use: see
-/// [SchemaFlatten.flatten].
-extension ProviderSchemaFlatten on Map<String, Object?> {
-  /// [flatten], except that a schema it cannot flatten comes back as it is,
-  /// with its `$ref`s and definitions kept: a recursive one, or one with a
-  /// `$ref` that does not resolve.
-  ///
-  /// When such a schema's root is a `$ref` to an object definition, that
-  /// definition is promoted to the root, since many APIs need `type: object`
-  /// there. The `$ref`s left still resolve against the definitions that stay
-  /// beside it.
-  Map<String, Object?> flattenForProviders() {
+  /// [refStrategy] decides what happens to a schema that cannot be inlined: a
+  /// recursive one, or one with a local `$ref` that does not resolve. With
+  /// the default, [FlattenRefStrategy.strict], it throws [FormatException].
+  /// Otherwise the schema comes back with its `$ref`s and definitions kept,
+  /// and with the definition its root `$ref` names moved to the root, unless
+  /// that definition is a `$ref` itself. The `$ref`s left still resolve
+  /// against the definitions beside it.
+  Map<String, Object?> flatten({
+    FlattenRefStrategy refStrategy = FlattenRefStrategy.strict,
+  }) {
     try {
-      return flatten();
+      return _flatten(this);
+    } on _CircularReferenceException {
+      if (refStrategy == FlattenRefStrategy.strict) rethrow;
+      // A ref that does not resolve throws under keepRecursive, even when
+      // the cycle was met first.
+      if (refStrategy == FlattenRefStrategy.keepRecursive) _checkRefs(this);
+      return _withRootDefPromoted(this);
     } on FormatException {
+      if (refStrategy != FlattenRefStrategy.bestEffort) rethrow;
       return _withRootDefPromoted(this);
     }
   }
+}
+
+/// A cycle among `$ref`s, told apart from a ref that does not resolve.
+class _CircularReferenceException extends FormatException {
+  _CircularReferenceException(String ref)
+    : super('Circular reference detected: $ref');
 }
 
 /// Flattens a JSON schema by dereferencing all `$ref`s and removing `$defs`.
@@ -61,7 +81,7 @@ Map<String, dynamic> _flatten(Map<String, dynamic> schema) {
       // or to an anchor (`#name`) is left as it is.
       if (!ref.startsWith('#') || (ref.length > 1 && ref[1] != '/')) return s;
       if (visitedRefs.contains(ref)) {
-        throw FormatException('Circular reference detected: $ref');
+        throw _CircularReferenceException(ref);
       }
 
       final definition = _resolvePointer(schema, ref);
@@ -160,8 +180,39 @@ Map<String, dynamic> _resolvePointer(Map<String, dynamic> root, String ref) {
   return node.cast<String, dynamic>();
 }
 
-/// [schema] with its root `$ref` replaced by the definition it names, when
-/// that definition is an object schema; [schema] unchanged otherwise.
+/// Throws [FormatException] if a local `$ref` in [schema], outside data
+/// keywords, does not resolve.
+void _checkRefs(Map<String, dynamic> schema) {
+  void walk(Object? node, {bool data = false}) {
+    if (data) return;
+    if (node is List) {
+      for (final item in node) {
+        walk(item);
+      }
+    } else if (node is Map) {
+      final ref = node['\$ref'];
+      if (ref is String &&
+          ref.startsWith('#') &&
+          (ref.length == 1 || ref[1] == '/')) {
+        _resolvePointer(schema, ref);
+      }
+      for (final entry in node.entries) {
+        final value = entry.value;
+        if (_namedSubschemaKeywords.contains(entry.key) && value is Map) {
+          // Names, not keywords: a property called `enum` is a schema.
+          value.values.forEach(walk);
+        } else {
+          walk(value, data: _valueKeywords.contains(entry.key));
+        }
+      }
+    }
+  }
+
+  walk(schema);
+}
+
+/// [schema] with its root `$ref` replaced by the definition it names, unless
+/// that definition is a `$ref` itself; [schema] unchanged otherwise.
 ///
 /// Keywords beside the root `$ref`, among them the definitions, are kept and
 /// win where they overlap.
@@ -175,7 +226,7 @@ Map<String, Object?> _withRootDefPromoted(Map<String, Object?> schema) {
   } on FormatException {
     return schema;
   }
-  if (root.containsKey('\$ref') || root['type'] != 'object') return schema;
+  if (root.containsKey('\$ref')) return schema;
 
   return {
     ...root,

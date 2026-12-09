@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:schemantic/provider_schema.dart';
 import 'package:schemantic/schemantic.dart';
 import 'package:test/test.dart';
 
@@ -117,11 +116,14 @@ void main() {
           'slash': {r'$ref': r'#/$defs/a~1b'},
           'tilde': {r'$ref': r'#/$defs/c~0d'},
           'percent': {r'$ref': r'#/$defs/e%20f'},
+          // ~1 is decoded before ~0, so ~01 is a literal ~1, not a slash.
+          'tildeOne': {r'$ref': r'#/$defs/g~01h'},
         },
         r'$defs': {
           'a/b': {'type': 'string'},
           'c~d': {'type': 'integer'},
           'e f': {'type': 'boolean'},
+          'g~1h': {'type': 'number'},
         },
       };
 
@@ -131,6 +133,7 @@ void main() {
           'slash': {'type': 'string'},
           'tilde': {'type': 'integer'},
           'percent': {'type': 'boolean'},
+          'tildeOne': {'type': 'number'},
         },
       });
     });
@@ -306,7 +309,7 @@ void main() {
     });
   });
 
-  group('flattenForProviders', () {
+  group('refStrategy', () {
     final node = <String, Object?>{
       'type': 'object',
       'properties': {
@@ -326,7 +329,7 @@ void main() {
         },
       };
 
-      expect(schema.flattenForProviders(), {'type': 'object'});
+      expect(schema.flatten(refStrategy: .bestEffort), {'type': 'object'});
     });
 
     test('promotes a recursive root definition and keeps the rest', () {
@@ -336,7 +339,7 @@ void main() {
         r'$defs': {'Node': node},
       };
 
-      expect(schema.flattenForProviders(), {
+      expect(schema.flatten(refStrategy: .bestEffort), {
         ...node,
         r'$schema': 'http://json-schema.org/draft-07/schema#',
         r'$defs': {'Node': node},
@@ -352,21 +355,35 @@ void main() {
         r'$defs': {'Node': node},
       };
 
-      expect(schema.flattenForProviders(), schema);
+      expect(schema.flatten(refStrategy: .bestEffort), schema);
     });
 
-    test('leaves a recursive non-object root definition unpromoted', () {
+    test('promotes a recursive non-object root definition', () {
+      final nodes = <String, Object?>{
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/Nodes'},
+      };
       final schema = <String, Object?>{
         r'$ref': r'#/$defs/Nodes',
+        r'$defs': {'Nodes': nodes},
+      };
+
+      expect(schema.flatten(refStrategy: .bestEffort), {
+        ...nodes,
+        r'$defs': {'Nodes': nodes},
+      });
+    });
+
+    test('leaves a root that names another ref unpromoted', () {
+      final schema = <String, Object?>{
+        r'$ref': r'#/$defs/Alias',
         r'$defs': {
-          'Nodes': {
-            'type': 'array',
-            'items': {r'$ref': r'#/$defs/Nodes'},
-          },
+          'Alias': {r'$ref': r'#/$defs/Node'},
+          'Node': node,
         },
       };
 
-      expect(schema.flattenForProviders(), schema);
+      expect(schema.flatten(refStrategy: .bestEffort), schema);
     });
 
     test('leaves root recursion as it is', () {
@@ -377,7 +394,7 @@ void main() {
         },
       };
 
-      expect(schema.flattenForProviders(), schema);
+      expect(schema.flatten(refStrategy: .bestEffort), schema);
     });
 
     test('keeps a ref that resolves to nothing and promotes the root', () {
@@ -392,9 +409,85 @@ void main() {
         r'$defs': {'Leaf': leaf},
       };
 
-      expect(schema.flattenForProviders(), {
+      expect(schema.flatten(refStrategy: .bestEffort), {
         ...leaf,
         r'$defs': {'Leaf': leaf},
+      });
+    });
+
+    group('strict', () {
+      test('is the default and throws on a cycle', () {
+        final schema = <String, Object?>{
+          r'$ref': r'#/$defs/Node',
+          r'$defs': {'Node': node},
+        };
+
+        expect(
+          () => schema.flatten(refStrategy: .strict),
+          throwsA(isA<FormatException>()),
+        );
+        expect(schema.flatten, throwsA(isA<FormatException>()));
+      });
+    });
+
+    group('keepRecursive', () {
+      test('promotes a recursive root definition', () {
+        final schema = <String, Object?>{
+          r'$ref': r'#/$defs/Node',
+          r'$defs': {'Node': node},
+        };
+
+        expect(schema.flatten(refStrategy: .keepRecursive), {
+          ...node,
+          r'$defs': {'Node': node},
+        });
+      });
+
+      test('throws on a ref that does not resolve', () {
+        final schema = <String, Object?>{
+          r'$ref': r'#/$defs/Leaf',
+          r'$defs': {
+            'Leaf': {
+              'type': 'object',
+              'properties': {
+                'p': {r'$ref': r'#/$defs/Missing'},
+              },
+            },
+          },
+        };
+
+        expect(
+          () => schema.flatten(refStrategy: .keepRecursive),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              startsWith('Reference not found'),
+            ),
+          ),
+        );
+      });
+
+      test('throws on a ref that does not resolve after a cycle', () {
+        final schema = <String, Object?>{
+          'type': 'object',
+          'properties': {
+            'tree': {r'$ref': r'#/$defs/Node'},
+            'p': {r'$ref': r'#/$defs/Missing'},
+          },
+          r'$defs': {'Node': node},
+        };
+
+        expect(
+          () => schema.flatten(refStrategy: .keepRecursive),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              startsWith('Reference not found'),
+            ),
+          ),
+        );
       });
     });
   });
