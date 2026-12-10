@@ -326,48 +326,12 @@ abstract final class GenkitConverter {
     );
   }
 
-  /// [tool]'s input schema with `$defs` inlined, or, for a self-referential
-  /// type that cannot be inlined, with the root definition promoted when that
-  /// definition is an object.
-  static Map<String, dynamic>? _inlinedToolSchema(ToolDefinition tool) {
-    final schema = tool.inputSchema;
-    if (schema == null) return null;
-    try {
-      return schema.flatten().cast<String, dynamic>();
-    } on FormatException catch (e) {
-      _logger.fine(
-        'Tool "${tool.name}" has a self-referential input schema, so its root '
-        'definition is promoted and the \$defs sent alongside: $e',
-      );
-      return _withRootDefPromoted(schema);
-    }
-  }
-
-  /// [schema] with its root `$ref` replaced by the definition it names.
-  ///
-  /// Internal `$ref`s are left as they are; they resolve against the
-  /// definitions travelling with them. Returns [schema] unchanged when the
-  /// definition is itself a `$ref` or is not an object.
-  static Map<String, dynamic> _withRootDefPromoted(
-    Map<String, dynamic> schema,
-  ) {
-    final ref = schema[r'$ref'];
-    if (ref is! String) return schema;
-
-    final defsKey = schema.containsKey(r'$defs') ? r'$defs' : 'definitions';
-    final defs = schema[defsKey];
-    if (defs is! Map) return schema;
-
-    final root = defs[ref.split('/').last];
-    if (root is! Map) return schema;
-
-    final promoted = root.cast<String, dynamic>();
-    if (promoted.containsKey(r'$ref') || promoted['type'] != 'object') {
-      return schema;
-    }
-
-    return {...promoted, defsKey: defs.cast<String, dynamic>()};
-  }
+  /// [tool]'s input schema with `$defs` inlined. One that cannot be inlined,
+  /// a self-referential type or a raw schema whose `$ref`s do not resolve,
+  /// keeps its `$ref`s, with its root definition promoted unless that
+  /// definition is itself a `$ref`.
+  static Map<String, dynamic>? _inlinedToolSchema(ToolDefinition tool) =>
+      tool.inputSchema?.flatten(refStrategy: .bestEffort);
 
   /// Convert OpenAI assistant message to Genkit format.
   ///

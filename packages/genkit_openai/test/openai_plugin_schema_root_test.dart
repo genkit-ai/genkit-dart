@@ -16,7 +16,8 @@ import 'dart:convert';
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
-import 'package:genkit_openai/src/chat.dart' show needsRootWrapper;
+import 'package:genkit_openai/src/chat.dart'
+    show buildOpenAIResponseFormat, needsRootWrapper;
 import 'package:genkit_openai/src/schema_root.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -146,6 +147,36 @@ void main() {
       expect(wrapSchemaRoot(_arraySchema), {
         'type': 'object',
         'properties': {'value': _arraySchema},
+        'required': ['value'],
+        'additionalProperties': false,
+      });
+    });
+
+    test(r'keeps $defs and definitions at the root', () {
+      const defs = {
+        'Node': {
+          'type': 'object',
+          'properties': {
+            'next': {r'$ref': r'#/$defs/Node'},
+          },
+        },
+      };
+      const schema = {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/Node'},
+        r'$defs': defs,
+        'definitions': defs,
+      };
+      expect(wrapSchemaRoot(schema), {
+        r'$defs': defs,
+        'definitions': defs,
+        'type': 'object',
+        'properties': {
+          'value': {
+            'type': 'array',
+            'items': {r'$ref': r'#/$defs/Node'},
+          },
+        },
         'required': ['value'],
         'additionalProperties': false,
       });
@@ -653,5 +684,131 @@ void main() {
       {'name': 'a'},
     ]);
     await ai.shutdown();
+  });
+
+  group('openAI() with a recursive schema', () {
+    // `class Node { String name; List<Node> children; }`: the definition
+    // refers to itself, so it cannot be inlined.
+    const node = {
+      'type': 'object',
+      'properties': {
+        'name': {'type': 'string'},
+        'children': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Node'},
+        },
+      },
+    };
+    const tree = '{"name":"a","children":[{"name":"b","children":[]}]}';
+
+    test('promotes an object root and sends the definitions', () async {
+      final captured = <Map<String, dynamic>>[];
+      final ai = Genkit(
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: _client(captured, content: tree),
+          ),
+        ],
+      );
+
+      final response = await ai.generate(
+        model: openAI.model('gpt-4o'),
+        prompt: 'A tree.',
+        outputSchema: _raw({
+          r'$ref': r'#/$defs/Node',
+          r'$defs': {'Node': node},
+        }),
+        outputFormat: 'json',
+      );
+
+      expect(_sentSchema(captured.single), {
+        ...node,
+        r'$defs': {'Node': node},
+      });
+      expect(response.output, jsonDecode(tree));
+      await ai.shutdown();
+    });
+
+    test('wraps a list root and keeps the definitions beside it', () async {
+      final captured = <Map<String, dynamic>>[];
+      final ai = Genkit(
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: _client(captured, content: '{"value":[$tree]}'),
+          ),
+        ],
+      );
+      const list = {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/Node'},
+      };
+
+      final response = await ai.generate(
+        model: openAI.model('gpt-4o'),
+        prompt: 'A forest.',
+        outputSchema: _raw({
+          ...list,
+          r'$defs': {'Node': node},
+        }),
+        outputFormat: 'json',
+      );
+
+      expect(_sentSchema(captured.single), {
+        r'$defs': {'Node': node},
+        'type': 'object',
+        'properties': {'value': list},
+        'required': ['value'],
+        'additionalProperties': false,
+      });
+      expect(response.output, [jsonDecode(tree)]);
+      await ai.shutdown();
+    });
+  });
+
+  test('a ref-shaped value under const or default is not resolved', () {
+    final format = buildOpenAIResponseFormat(
+      format: 'json',
+      schema: {
+        'type': 'object',
+        'properties': {
+          'p': {r'$ref': r'#/$defs/Point'},
+          'a': {
+            'const': {r'$ref': '#/x'},
+          },
+          'b': {
+            'default': {r'$ref': '#'},
+          },
+        },
+        r'$defs': {
+          'Point': {
+            'type': 'object',
+            'properties': {
+              'x': {'type': 'number'},
+            },
+          },
+        },
+      },
+    );
+    final json =
+        jsonDecode(jsonEncode(format!.toJson())) as Map<String, dynamic>;
+    expect((json['json_schema'] as Map<String, dynamic>)['schema'], {
+      'type': 'object',
+      'properties': {
+        'p': {
+          'type': 'object',
+          'properties': {
+            'x': {'type': 'number'},
+          },
+        },
+        'a': {
+          'const': {r'$ref': '#/x'},
+        },
+        'b': {
+          'default': {r'$ref': '#'},
+        },
+      },
+    });
   });
 }

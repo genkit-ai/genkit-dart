@@ -48,10 +48,9 @@ void main() {
       expect(parameters['definitions'], isA<Map>());
     });
 
-    test('a recursive non-object root is left alone', () {
-      // Promoting would make the root an array, which `toOpenAITool` refuses
-      // outright - turning a request that used to go out into a local failure
-      // on every host.
+    test('a recursive non-object root is refused like any other', () {
+      // The root definition is promoted, so an array root is refused just as
+      // it is for a schema without recursion.
       final authored = <String, dynamic>{
         r'$ref': r'#/$defs/Nodes',
         r'$defs': {
@@ -62,19 +61,21 @@ void main() {
         },
       };
 
-      final tool = GenkitConverter.toOpenAITool(
-        ToolDefinition(
-          name: 'walkTree',
-          description: 'Walks a forest',
-          inputSchema: authored,
-        ),
-      );
-
-      // Unchanged but for the `type: object` the guard prepends to a rootless
-      // schema - the pre-existing behaviour, not a refusal.
       expect(
-        tool.function.parameters,
-        containsPair(r'$ref', authored[r'$ref']),
+        () => GenkitConverter.toOpenAITool(
+          ToolDefinition(
+            name: 'walkTree',
+            description: 'Walks a forest',
+            inputSchema: authored,
+          ),
+        ),
+        throwsA(
+          isA<GenkitException>().having(
+            (e) => e.message,
+            'message',
+            contains('declares type "array"'),
+          ),
+        ),
       );
     });
 
@@ -115,6 +116,34 @@ void main() {
       // The recursion survives: the inner ref still points into $defs.
       final child = (parameters['properties'] as Map)['child'] as Map;
       expect(child[r'$ref'], r'#/$defs/Node');
+    });
+
+    test('a schema with a ref that does not resolve still promotes', () {
+      // Sent with its refs as authored, since flattening cannot resolve them,
+      // but a root `$ref` would still be refused by xAI.
+      final tool = GenkitConverter.toOpenAITool(
+        ToolDefinition(
+          name: 'save',
+          description: 'Saves a record',
+          inputSchema: {
+            r'$ref': r'#/$defs/Record',
+            r'$defs': {
+              'Record': {
+                'type': 'object',
+                'properties': {
+                  'owner': {r'$ref': r'#/$defs/Missing'},
+                },
+              },
+            },
+          },
+        ),
+      );
+
+      final parameters = tool.function.parameters!;
+      expect(parameters['type'], 'object');
+      expect(parameters.containsKey(r'$ref'), isFalse);
+      final owner = (parameters['properties'] as Map)['owner'] as Map;
+      expect(owner[r'$ref'], r'#/$defs/Missing');
     });
 
     test('schema-less tool goes out as an empty object schema', () async {
