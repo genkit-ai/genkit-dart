@@ -768,22 +768,47 @@ void main() {
   });
 
   test('a ref-shaped value under const or default is not resolved', () {
-    expect(
-      () => buildOpenAIResponseFormat(
-        format: 'json',
-        schema: {
-          'type': 'object',
-          'properties': {
-            'a': {
-              'const': {r'$ref': '#/x'},
-            },
-            'b': {
-              'default': {r'$ref': '#'},
+    final format = buildOpenAIResponseFormat(
+      format: 'json',
+      schema: {
+        'type': 'object',
+        'properties': {
+          'p': {r'$ref': r'#/$defs/Point'},
+          'a': {
+            'const': {r'$ref': '#/x'},
+          },
+          'b': {
+            'default': {r'$ref': '#'},
+          },
+        },
+        r'$defs': {
+          'Point': {
+            'type': 'object',
+            'properties': {
+              'x': {'type': 'number'},
             },
           },
         },
-      ),
-      returnsNormally,
+      },
     );
+    final json =
+        jsonDecode(jsonEncode(format!.toJson())) as Map<String, dynamic>;
+    expect((json['json_schema'] as Map<String, dynamic>)['schema'], {
+      'type': 'object',
+      'properties': {
+        'p': {
+          'type': 'object',
+          'properties': {
+            'x': {'type': 'number'},
+          },
+        },
+        'a': {
+          'const': {r'$ref': '#/x'},
+        },
+        'b': {
+          'default': {r'$ref': '#'},
+        },
+      },
+    });
   });
 }

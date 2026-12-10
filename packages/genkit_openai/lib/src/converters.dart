@@ -328,8 +328,8 @@ abstract final class GenkitConverter {
 
   /// [tool]'s input schema with `$defs` inlined. One that cannot be inlined,
   /// a self-referential type or a raw schema whose `$ref`s do not resolve,
-  /// keeps its `$ref`s, with the root definition promoted when that
-  /// definition is an object.
+  /// keeps its `$ref`s, with its root definition promoted unless that
+  /// definition is itself a `$ref`.
   static Map<String, dynamic>? _inlinedToolSchema(ToolDefinition tool) =>
       tool.inputSchema?.flatten(refStrategy: .bestEffort);
 
