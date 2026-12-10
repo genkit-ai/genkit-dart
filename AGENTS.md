@@ -26,12 +26,12 @@ Packages listed under `workspace:` in the root `pubspec.yaml` resolve from the r
 
 Packages excluded from the root `pubspec.yaml` `workspace:` list resolve independently inside their own directory:
 
-- **Flutter packages** (`packages/genkit_firebase_ai`, `testapps/firebase_ai`, `testapps/flutter_genai`, `testapps/a2ui/client`): Inside the package directory, run `flutter --no-version-check pub get --no-example`, `flutter --no-version-check analyze`, and `flutter --no-version-check test`. In `testapps/firebase_ai`, run `./tool/stub_firebase_options.sh` before `analyze` if `lib/firebase_options.dart` is absent.
+- **Flutter packages** (`packages/genkit_firebase_ai`, `testapps/firebase_ai`, `testapps/flutter_genai`, `testapps/a2ui/client`): Inside the package directory, run `flutter --no-version-check pub get --no-example`, `flutter --no-version-check analyze`, and (for packages with a `test/` directory) `flutter --no-version-check test`. In `testapps/firebase_ai`, run `./tool/stub_firebase_options.sh` before `analyze` and `test` if `lib/firebase_options.dart` is absent.
 - **Dart web package** (`testapps/agents/web`): Inside `testapps/agents/web`, run `dart pub get` and `dart analyze --fatal-infos .`.
 
 ## Code Generation, Dependencies & Emulator Tests
 
-- **Schema codegen**: When `@Schema()` classes change, regenerate `*.g.dart` with `dart run build_runner build --delete-conflicting-outputs` inside the touched package directory (or `melos run build-gen` for multi-package changes) and include the updated `*.g.dart` files.
+- **Schema codegen**: When `@Schema()` classes change, regenerate `*.g.dart` with `dart run build_runner build --delete-conflicting-outputs` inside the touched package directory followed by `dart run tools/apply_license.dart` from the repo root (or run `melos run build-gen`, which reapplies license headers automatically), and include the updated `*.g.dart` files.
 - **Dependencies**: Pull external dependencies from `pub.dev` only (do not add git or custom-hosted URL dependencies).
 - **Firestore emulator tests**: `packages/genkit_google_cloud` Firestore emulator tests (`melos run test-firestore`) require Java and the Firebase CLI.
 
