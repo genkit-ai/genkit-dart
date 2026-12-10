@@ -1,12 +1,23 @@
 # Genkit Dart Guide
 
-See `.agent/rules/genkit-dart.md` for repository structure, Melos scripts, and `schemantic` (`@Schema()`) usage, and `.gemini/styleguide.md` for Dart 3.12+ language conventions.
+See `.agent/rules/genkit-dart.md` for `schemantic` (`@Schema()`) usage and `.gemini/styleguide.md` for Dart 3.12+ language conventions.
+
+## Structure
+
+The repository is managed with [Melos](https://melos.invertase.dev/) (`melos.yaml`):
+
+- `packages/genkit`: Core framework (`lib/genkit.dart` entrypoint; `lib/src` split into `core`, `ai`).
+- `packages/genkit_*`: First-party plugins (e.g., `genkit_google_genai`, `genkit_firebase_ai`, `genkit_shelf`).
+- `packages/schemantic`: General-purpose Dart schema library (`@Schema()`).
+- `packages/_schema_generator`: Generates `schemantic` schemas from Genkit JSON Schema types into `packages/genkit/lib/src/types.dart`.
+- `testapps/`: Integration tests and sample apps.
+- `tools/`: Helper scripts (e.g., `dart run tools/apply_license.dart` for license headers).
 
 ## Workspace Packages
 
 Packages listed under `workspace:` in the root `pubspec.yaml` resolve from the repo root:
 
-- **Resolve dependencies**: Run `dart pub get` from the repo root. `pubspec.lock` is gitignored, so never pass `--enforce-lockfile` or force-add `pubspec.lock`.
+- **Resolve dependencies**: Run `dart pub get` from the repo root (or `melos bootstrap`). `pubspec.lock` is gitignored, so never edit it manually, pass `--enforce-lockfile`, or force-add it.
 - **Analyze**: Run `dart analyze --fatal-infos <package>` from the repo root (or `melos run analyze` across the workspace).
 - **Test**: Run `dart test` inside `<package>` (or `melos run test` across the workspace).
 - **Format**: Run `dart format <files>` (or `dart format .`).
