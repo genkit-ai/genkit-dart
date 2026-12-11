@@ -19,6 +19,8 @@ import 'package:genkit_openai/genkit_openai.dart';
 import 'package:genkit_openai/src/known_models.dart';
 import 'package:genkit_openai/src/openai_plugin.dart' show OpenAIPlugin;
 import 'package:genkit_openai/src/responses_models.dart';
+import 'package:genkit_openai/src/responses_options.dart'
+    show OpenAIModelOptions;
 import 'package:genkit_openai/src/utils.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

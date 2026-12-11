@@ -43,7 +43,7 @@ export 'src/known_mistral_models.dart'
 export 'src/known_models.dart' show modelInfoFor;
 export 'src/known_xai_models.dart' show defaultXaiNamespace, xaiModelInfoFor;
 export 'src/responses_options.dart'
-    show OpenAIModelOptions, OpenAIResponsesOptions, OpenAITransport;
+    show OpenAIResponsesOptions, OpenAITransport;
 export 'src/speech.dart' show OpenAISpeechOptions;
 export 'src/transcription.dart' show OpenAITranscriptionOptions;
 

@@ -16,6 +16,8 @@ import 'package:genkit/plugin.dart';
 import 'package:genkit_openai/genkit_openai.dart';
 import 'package:genkit_openai/src/openai_plugin.dart';
 import 'package:genkit_openai/src/provider.dart';
+import 'package:genkit_openai/src/responses_options.dart'
+    show OpenAIModelOptions;
 import 'package:test/test.dart';
 
 import 'responses_wire_client.dart';
