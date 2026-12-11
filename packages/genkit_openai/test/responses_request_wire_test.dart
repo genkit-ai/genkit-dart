@@ -65,14 +65,14 @@ void main() {
             ],
           },
         ],
+        'include': ['reasoning.encrypted_content'],
       });
     });
 
-    test('store is sent as set', () async {
-      expect(
-        (await bodyFor(config: OpenAIResponsesOptions(store: true)))['store'],
-        isTrue,
-      );
+    test('store is sent as set, without the encrypted reasoning', () async {
+      final body = await bodyFor(config: OpenAIResponsesOptions(store: true));
+      expect(body['store'], isTrue);
+      expect(body, isNot(contains('include')));
     });
 
     test('maps the sampling and reasoning keys', () async {
@@ -95,7 +95,7 @@ void main() {
       expect(body['user'], 'u-1');
       expect(body['reasoning'], {'effort': 'low', 'summary': 'auto'});
       expect(body['text'], {'verbosity': 'high'});
-      for (final key in ['strict', 'timeout', 'transport', 'include']) {
+      for (final key in ['strict', 'timeout', 'transport']) {
         expect(body, isNot(contains(key)), reason: key);
       }
     });
@@ -112,7 +112,7 @@ void main() {
         },
       );
       expect(body.error, isNull);
-      expect(calls.single.body.keys, {'model', 'store', 'input'});
+      expect(calls.single.body.keys, {'model', 'store', 'input', 'include'});
     });
 
     test('leading system messages become instructions', () async {

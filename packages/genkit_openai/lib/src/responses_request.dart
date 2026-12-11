@@ -88,6 +88,8 @@ final _logger = Logger('genkit_openai');
       'temperature': ?options.temperature,
       'top_p': ?options.topP,
       'user': ?options.user,
+      // Without it an unstored reasoning item has nothing to replay.
+      if (!store) 'include': ['reasoning.encrypted_content'],
       if (reasoning.isNotEmpty) 'reasoning': reasoning,
       if (text.isNotEmpty) 'text': text,
       if (tools.isNotEmpty) ...{
