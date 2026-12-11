@@ -155,6 +155,7 @@ void main() {
         final input = (second['input'] as List).cast<Map<String, dynamic>>();
         expect(input.map((i) => i['type']), contains('function_call_output'));
         final reasoning = input.where((i) => i['type'] == 'reasoning');
+        expect(reasoning, isNotEmpty);
         for (final item in reasoning) {
           expect(item['encrypted_content'], isNotEmpty);
         }
