@@ -272,6 +272,31 @@ void main() {
       expect(response.output, 5);
     });
 
+    test(r'a recursive schema keeps its $defs', () async {
+      const node = {
+        'type': 'object',
+        'properties': {
+          'children': {
+            'type': 'array',
+            'items': {r'$ref': r'#/$defs/Node'},
+          },
+        },
+      };
+      final body = await bodyFor(
+        outputSchema: SchemanticType.from(
+          jsonSchema: {
+            r'$ref': r'#/$defs/Node',
+            r'$defs': {'Node': node},
+          },
+          parse: (json) => json,
+        ),
+        outputFormat: 'json',
+      );
+      final schema = ((body['text'] as Map)['format'] as Map)['schema'] as Map;
+      expect(schema['properties'], node['properties']);
+      expect(schema[r'$defs'], {'Node': node});
+    });
+
     test('JSON without a schema is json_object', () async {
       final body = await bodyFor(outputFormat: 'json');
       expect((body['text'] as Map)['format'], {'type': 'json_object'});
