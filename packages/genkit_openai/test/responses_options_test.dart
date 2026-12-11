@@ -54,6 +54,27 @@ void main() {
       expect(options.store, isTrue);
     });
 
+    test('parsing defaults transport to responses', () {
+      expect(
+        OpenAIResponsesOptions.$schema.parse({'store': true}).transport,
+        'responses',
+      );
+      expect(
+        OpenAIResponsesOptions.$schema.parse({
+          'transport': 'chat_completions',
+        }).transport,
+        'chat_completions',
+      );
+    });
+
+    test('its schema leaves out the chat-only keys', () {
+      final union = _properties(OpenAIModelOptions.$schema.jsonSchema());
+      expect(
+        _properties(OpenAIResponsesOptions.$schema.jsonSchema()),
+        {...union}..removeWhere((key, _) => _chatOnlyKeys.contains(key)),
+      );
+    });
+
     test('offers every union key except the chat-only ones', () {
       final full = OpenAIResponsesOptions(
         version: 'v',

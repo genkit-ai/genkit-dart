@@ -172,11 +172,36 @@ final class OpenAIResponsesOptions extends OpenAIModelOptions {
   // core uses a reference's config only when the request has none.
   static final SchemanticType<OpenAIResponsesOptions> $schema =
       SchemanticType.from(
-        jsonSchema: OpenAIModelOptions.$schema.jsonSchema(),
-        parse: (json) => OpenAIResponsesOptions._fromJson(
-          (json as Map).cast<String, dynamic>(),
-        ),
+        jsonSchema: _responsesJsonSchema(),
+        parse: (json) {
+          final map = (json as Map).cast<String, dynamic>();
+          return OpenAIResponsesOptions._fromJson({
+            ...map,
+            'transport': map['transport'] ?? OpenAITransport.responses.wireName,
+          });
+        },
       );
+}
+
+/// Union config keys that only Chat Completions sends.
+const _chatOnlyConfigKeys = {
+  'stop',
+  'presencePenalty',
+  'frequencyPenalty',
+  'seed',
+};
+
+/// [OpenAIModelOptions.$schema] without [_chatOnlyConfigKeys].
+Map<String, Object?> _responsesJsonSchema() {
+  final schema = OpenAIModelOptions.$schema.jsonSchema();
+  final properties = (schema['properties']! as Map).cast<String, Object?>();
+  return {
+    ...schema,
+    'properties': {
+      for (final MapEntry(:key, :value) in properties.entries)
+        if (!_chatOnlyConfigKeys.contains(key)) key: value,
+    },
+  };
 }
 
 /// Responses transport config keys with no Chat Completions meaning, which a
