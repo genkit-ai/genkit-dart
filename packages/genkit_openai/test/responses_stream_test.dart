@@ -185,6 +185,31 @@ void main() {
     expect(result, failedWith(StatusCode.unavailable));
   });
 
+  test('a terminal event without a response object fails', () async {
+    final result = await stream([
+      _sse([
+        {'type': 'response.completed', 'response': 'oops'},
+      ]),
+    ]);
+    expect(
+      result,
+      failedWith(StatusCode.internal, contains('response.completed')),
+    );
+  });
+
+  test('a cancelled response ends the stream as aborted', () async {
+    final result = await stream([
+      _sse([
+        _textDelta('Hel'),
+        {
+          'type': 'response.cancelled',
+          'response': responseJson(status: 'cancelled', output: []),
+        },
+      ]),
+    ]);
+    expect(result.finishReason, FinishReason.aborted);
+  });
+
   test('a failed response fails', () async {
     final result = await stream([
       _sse([

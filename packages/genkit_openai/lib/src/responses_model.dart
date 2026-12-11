@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:convert';
+
 import 'package:genkit/plugin.dart';
 
 import 'chat.dart' as chat;
@@ -186,8 +188,19 @@ Future<ModelResponse> _stream(
                 );
             sendArguments(index, call, arguments.input);
         }
-      case 'response.completed' || 'response.incomplete' || 'response.failed':
-        terminal = (event['response'] as Map).cast<String, dynamic>();
+      case 'response.completed' ||
+          'response.incomplete' ||
+          'response.failed' ||
+          'response.cancelled':
+        final response = event['response'];
+        if (response is! Map) {
+          throw GenkitException(
+            'The ${event['type']} event holds no response object.',
+            status: StatusCode.internal,
+            details: jsonEncode(event),
+          );
+        }
+        terminal = response.cast<String, dynamic>();
     }
   }
   if (unwrapper != null) sendText(unwrapper.flush());
