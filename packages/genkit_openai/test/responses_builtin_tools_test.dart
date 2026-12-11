@@ -380,6 +380,31 @@ void main() {
       expect(warnings, everyElement(contains('ig_1')));
     });
 
+    test('a failed image generation is never sent', () {
+      final failed = {
+        'id': 'ig_2',
+        'type': 'image_generation_call',
+        'status': 'failed',
+        'result': null,
+      };
+      for (final stored in [true, false]) {
+        final message = messageOf([
+          failed,
+          messageItem('no image'),
+        ], stored: stored);
+        for (final stateless in [true, false]) {
+          expect(
+            itemsOfModelMessage(
+              message,
+              stateless: stateless,
+            ).map((i) => i['type']),
+            ['message'],
+            reason: 'stored $stored, stateless $stateless',
+          );
+        }
+      }
+    });
+
     test('an image with a role other than assistant is not sent', () {
       final warnings = <String>[];
       final subscription = Logger.root.onRecord

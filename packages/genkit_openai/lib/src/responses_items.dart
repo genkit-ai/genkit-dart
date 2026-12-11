@@ -307,8 +307,11 @@ List<Map<String, dynamic>> itemsOfModelMessage(
         }
       } else {
         open = null;
-        // A cut-off function call is never sent back.
-        if (envelope['type'] != 'function_call' && !_isInputOnly(envelope)) {
+        // A cut-off function call or an image generation without an image is
+        // never sent back.
+        if (envelope['type'] != 'function_call' &&
+            envelope['type'] != 'image_generation_call' &&
+            !_isInputOnly(envelope)) {
           items.add({...envelope});
         }
       }
