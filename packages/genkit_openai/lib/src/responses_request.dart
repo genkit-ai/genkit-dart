@@ -91,7 +91,7 @@ Map<String, dynamic>? _textFormat(
   if (chat.isJsonStructuredOutput(output?.format, output?.contentType)) {
     final schema = output?.schema;
     if (schema == null) return {'type': 'json_object'};
-    final flat = schema.flatten();
+    final flat = schema.flatten(refStrategy: .bestEffort);
     return {
       'type': 'json_schema',
       'name': 'output',
