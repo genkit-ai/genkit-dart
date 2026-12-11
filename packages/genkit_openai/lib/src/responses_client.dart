@@ -85,11 +85,14 @@ final class ResponsesClient {
               throw _timeoutException();
             },
           );
+      final body = utf8.decode(response.bodyBytes, allowMalformed: true);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return _decodeObject(response.body);
+        return _decodeObject(body);
       }
-      final wait = attempt < maxRetries ? _retryDelay(response, backoff) : null;
-      if (wait == null) throw _apiException(response.statusCode, response.body);
+      final wait = attempt < maxRetries
+          ? _retryDelay(response, body, backoff)
+          : null;
+      if (wait == null) throw _apiException(response.statusCode, body);
       await _delay(wait);
       backoff = backoff * 2 > _maxDelay ? _maxDelay : backoff * 2;
     }
@@ -120,10 +123,10 @@ final class ResponsesClient {
     status: StatusCode.deadlineExceeded,
   );
 
-  /// How long to wait before retrying [response], or null when it is not
-  /// retried.
-  Duration? _retryDelay(http.Response response, Duration backoff) {
-    if (response.statusCode != 429 || _isPermanentQuotaError(response.body)) {
+  /// How long to wait before retrying [response], whose body is [body], or
+  /// null when it is not retried.
+  Duration? _retryDelay(http.Response response, String body, Duration backoff) {
+    if (response.statusCode != 429 || _isPermanentQuotaError(body)) {
       return null;
     }
     final hint = _retryAfter(response.headers);

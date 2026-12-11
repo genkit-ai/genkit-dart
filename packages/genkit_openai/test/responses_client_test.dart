@@ -112,6 +112,12 @@ void main() {
       });
     });
 
+    test('decodes a body without a content type as UTF-8', () async {
+      final body = {'id': 'resp_1', 'text': 'héllo ✓'};
+      final reply = http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      expect(await client((_) => reply).create({}), body);
+    });
+
     test('maps an error status and keeps the body', () async {
       final body = _error('Bad model.', code: 'model_not_found');
       await expectLater(
