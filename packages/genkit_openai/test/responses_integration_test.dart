@@ -114,5 +114,172 @@ void main() {
         'completions',
       ]);
     });
+
+    test('a Responses-only model streams', () async {
+      final chunks = <GenerateResponseChunk<Object?>>[];
+      final response = await ai.generate(
+        model: openAI.model('gpt-5.3-codex'),
+        prompt: 'Count from one to five in words.',
+        config: OpenAIChatOptions(maxTokens: 512),
+        onChunk: chunks.add,
+      );
+      expect(response.text, isNotEmpty);
+      expect(chunks.length, greaterThan(1));
+      expect(response.message!.metadata, {
+        'openai': {'responseId': startsWith('resp_')},
+      });
+    });
+
+    group('tool loop', () {
+      setUp(() {
+        ai.defineTool(
+          name: 'recordTotal',
+          description: 'Records a total.',
+          inputSchema: .map(.string(), .integer()),
+          fn: (input, ctx) async => .response('recorded'),
+        );
+      });
+
+      test('keeps encrypted reasoning without storage', () async {
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          prompt:
+              'I have 3 boxes with 17, 23 and 41 apples. Work out the total, '
+              'then call recordTotal with {"total": <n>}.',
+          toolNames: ['recordTotal'],
+          config: OpenAIResponsesOptions(reasoningEffort: 'medium'),
+        );
+        expect(response.text, isNotEmpty);
+        final second = recorder.calls[1].body;
+        expect(second['store'], isFalse);
+        final input = (second['input'] as List).cast<Map<String, dynamic>>();
+        expect(input.map((i) => i['type']), contains('function_call_output'));
+        final reasoning = input.where((i) => i['type'] == 'reasoning');
+        expect(reasoning, isNotEmpty);
+        for (final item in reasoning) {
+          expect(item['encrypted_content'], isNotEmpty);
+        }
+      });
+
+      test('toolChoice required ends', () async {
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          prompt: 'Call recordTotal with {"total": 81}, then say done.',
+          toolNames: ['recordTotal'],
+          toolChoice: .required,
+          maxTurns: 3,
+        );
+        expect(response.error, isNull);
+        expect(recorder.calls.map((c) => c.body['tool_choice']).toList(), [
+          'required',
+          'auto',
+        ]);
+      });
+    });
+
+    test('a reasoning summary turn replays with its phase', () async {
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'What is 17 * 23? Think, then answer with the number.',
+        config: OpenAIResponsesOptions(
+          reasoningEffort: 'low',
+          reasoningSummary: 'auto',
+        ),
+      );
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          ...first.messages,
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'Halve it.')],
+          ),
+        ],
+        config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+      );
+      expect(second.text, isNotEmpty);
+      final replayed = (recorder.calls[1].body['input'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((i) => i['type'] == 'message');
+      expect(replayed['phase'], 'final_answer');
+    });
+
+    test('an edited answer is what is sent', () async {
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'Name a colour. One word.',
+      );
+      final edited = Message(
+        role: Role.model,
+        metadata: first.message!.metadata,
+        content: [
+          for (final part in first.message!.content)
+            part.isText
+                ? TextPart(text: 'Turquoise', metadata: part.metadata)
+                : part,
+        ],
+      );
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          first.messages.first,
+          edited,
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'Which colour did you name?')],
+          ),
+        ],
+      );
+      expect(second.text.toLowerCase(), contains('turquoise'));
+      final replayed = (recorder.calls[1].body['input'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((i) => i['type'] == 'message');
+      expect(jsonEncode(replayed['content']), contains('Turquoise'));
+      expect(replayed['id'], startsWith('msg_'));
+    });
+
+    test('a stored history replays without storage', () async {
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'What is 12 * 12? Answer with the number.',
+        config: OpenAIResponsesOptions(store: true, reasoningEffort: 'low'),
+      );
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          ...first.messages,
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'Add one.')],
+          ),
+        ],
+        config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+      );
+      expect(second.error, isNull);
+      expect(second.text, contains('145'));
+    });
+
+    test('gpt-6-astra takes tools on responses, not on chat', () async {
+      ai.defineTool(
+        name: 'getWeather',
+        description: 'Gets the weather in a city.',
+        inputSchema: .map(.string(), .string()),
+        fn: (input, ctx) async => .response('Sunny, 20C'),
+      );
+      final viaResponses = await ai.generate(
+        model: openAI.responsesModel('gpt-6-astra'),
+        prompt: 'What is the weather in Paris? Use the tool.',
+        toolNames: ['getWeather'],
+      );
+      expect(viaResponses.text, isNotEmpty);
+      final calls = recorder.calls.length;
+      final viaChat = await ai.generate(
+        model: openAI.model('gpt-6-astra'),
+        prompt: 'What is the weather in Paris? Use the tool.',
+        toolNames: ['getWeather'],
+      );
+      expect(viaChat.finishReason, FinishReason.failed);
+      expect(recorder.calls, hasLength(calls));
+    });
   }, skip: skip);
 }

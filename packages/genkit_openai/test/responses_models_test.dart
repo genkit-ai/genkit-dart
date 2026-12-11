@@ -36,6 +36,19 @@ void main() {
       });
     });
 
+    test('nonStreamingResponsesModels holds exactly the curated ids', () {
+      expect(nonStreamingResponsesModels, {'o1-pro', 'o3-pro'});
+    });
+
+    test('chatToolsUnsupportedModels holds exactly the curated ids', () {
+      expect(chatToolsUnsupportedModels, {
+        'gpt-6-astra',
+        'gpt-6.1-sol',
+        'gpt-6-astra-healthcare',
+        'gpt-6.1-sol-healthcare',
+      });
+    });
+
     test('callerActionItemTypes holds exactly the deny-list', () {
       expect(callerActionItemTypes, {
         'computer_call',

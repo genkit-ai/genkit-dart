@@ -39,6 +39,19 @@ const responsesOnlyModels = <String>{
   'gpt-5.6-cyber',
 };
 
+/// Responses models that reject `stream: true`. A streaming request to one
+/// is sent without it and answered in one chunk.
+const nonStreamingResponsesModels = <String>{'o1-pro', 'o3-pro'};
+
+/// Models both transports serve that take function tools on the Responses
+/// API only. Exact ids, not prefixes.
+const chatToolsUnsupportedModels = <String>{
+  'gpt-6-astra',
+  'gpt-6.1-sol',
+  'gpt-6-astra-healthcare',
+  'gpt-6.1-sol-healthcare',
+};
+
 /// Output item types that need an action from the caller, which the plugin
 /// cannot take. A response holding one fails rather than dropping it.
 const callerActionItemTypes = <String>{

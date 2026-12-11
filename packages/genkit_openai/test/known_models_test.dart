@@ -502,13 +502,13 @@ void main() {
 
     test('a custom baseUrl keeps the curated capabilities', () async {
       // gpt-4o would not catch this: its curated supports are the same map
-      // the generic fallback hands out. A model without chat tools does.
+      // the generic fallback hands out. A model without tools does.
       final metadata = await pluginListing([
-        'gpt-6-astra',
+        'gpt-5-search-api',
       ], baseUrl: 'https://gateway.ai.cloudflare.com/v1/openai').list();
       final info = modelMetadataOf(metadata.single);
 
-      expect(info['supports'], multimodalNoChatToolsSupports);
+      expect(info['supports'], searchSupports);
       expect((info['supports'] as Map)['tools'], isFalse);
     });
 
@@ -619,7 +619,7 @@ void main() {
 
       final info = modelInfoOf(action!);
       expect(info['label'], 'OpenAI GPT-6 Astra');
-      expect(info['supports'], multimodalNoChatToolsSupports);
+      expect(info['supports'], multimodalSupports);
     });
 
     test('action types this plugin does not serve do not resolve', () {
@@ -646,12 +646,16 @@ void main() {
       }
     });
 
-    test('only gpt-6-sol, gpt-6-luna and gpt-6.1-terra advertise tools', () {
-      expect(supportsTools('gpt-6-sol'), isTrue);
-      expect(supportsTools('gpt-6-luna'), isTrue);
-      expect(supportsTools('gpt-6.1-terra'), isTrue);
-      expect(supportsTools('gpt-6-astra'), isFalse);
-      expect(supportsTools('gpt-6.1-sol'), isFalse);
+    test('every model advertises tools, on one transport or both', () {
+      for (final id in [
+        'gpt-6-sol',
+        'gpt-6-luna',
+        'gpt-6.1-terra',
+        'gpt-6-astra',
+        'gpt-6.1-sol',
+      ]) {
+        expect(supportsTools(id), isTrue, reason: id);
+      }
     });
   });
 
@@ -813,12 +817,7 @@ const _fixtureOther = [
 ];
 
 /// Chat models that advertise no tools.
-const _fixtureNoTools = {
-  'gpt-6-astra',
-  'gpt-6.1-sol',
-  'gpt-5-search-api',
-  'gpt-5-search-api-2025-10-14',
-};
+const _fixtureNoTools = {'gpt-5-search-api', 'gpt-5-search-api-2025-10-14'};
 
 /// Discovery against a `GET /models` that returns every fixture id at once.
 void _fixtureDiscoveryTests() {

@@ -294,6 +294,17 @@ abstract final class GenkitConverter {
 
   /// Convert Genkit tool to OpenAI format
   static sdk.Tool toOpenAITool(ToolDefinition tool) {
+    return sdk.Tool.function(
+      name: tool.name,
+      description: tool.description,
+      parameters: toolParameters(tool),
+    );
+  }
+
+  /// The JSON schema OpenAI takes as [tool]'s `parameters`.
+  ///
+  /// Throws INVALID_ARGUMENT for an input schema whose root is not an object.
+  static Map<String, dynamic> toolParameters(ToolDefinition tool) {
     // OpenAI requires parameters to be a valid JSON Schema object
     // If no schema is provided, use an empty object schema
     // Flattened first: schemantic emits a generated class's schema as a
@@ -319,11 +330,7 @@ abstract final class GenkitConverter {
       );
     }
 
-    return sdk.Tool.function(
-      name: tool.name,
-      description: tool.description,
-      parameters: parameters,
-    );
+    return parameters;
   }
 
   /// [tool]'s input schema with `$defs` inlined. One that cannot be inlined,

@@ -138,7 +138,8 @@ abstract class $OpenAIModelOptions {
 
   /// Request timeout in milliseconds. Responses transport only.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   int? get timeout;
 }
 
@@ -217,7 +218,8 @@ abstract class $OpenAIResponsesFields {
 
   /// Request timeout in milliseconds.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   int? get timeout;
 }
 

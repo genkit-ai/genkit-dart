@@ -12,13 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:convert';
+
 import 'package:genkit/plugin.dart';
 
 import 'chat.dart' as chat;
 import 'responses_client.dart';
+import 'responses_items.dart';
+import 'responses_models.dart';
 import 'responses_options.dart';
 import 'responses_request.dart';
 import 'responses_response.dart';
+import 'schema_root.dart';
 
 /// Config keys the Responses transport refuses: the plugin sets both itself.
 const _reservedConfigKeys = ['stream', 'background'];
@@ -63,27 +68,31 @@ OpenAIModelOptions parseResponsesOptions(Map<String, dynamic>? config) {
 
 /// Serves [request] through the Responses API.
 ///
-/// A streaming caller gets the whole reply as one chunk.
+/// A streaming request streams text, reasoning summaries and tool requests
+/// as they arrive. The final response is read from the stream's terminal
+/// event, so it holds exactly what a non-streaming call would. A model that
+/// does not stream answers in one chunk. [ownHost] says whether the catalog
+/// of such models applies.
 Future<ModelResponse> runResponses({
   required ResponsesClient client,
   required ModelRequest request,
   required OpenAIModelOptions options,
   required String wireModel,
   required bool objectSchemaRoot,
+  required bool ownHost,
   required ActionFnArg<ModelResponseChunk, ModelRequest, void> ctx,
 }) async {
-  if (request.tools?.isNotEmpty ?? false) {
-    throw GenkitException(
-      'Tool calling is not supported on the responses transport yet.',
-      status: StatusCode.unimplemented,
-    );
-  }
   final (:body, :unwrapRoot) = buildResponsesBody(
     wireModel: wireModel,
     request: request,
     options: options,
     objectSchemaRoot: objectSchemaRoot,
   );
+  if (ctx.streamingRequested &&
+      !(ownHost &&
+          matchesCuratedModel(nonStreamingResponsesModels, wireModel))) {
+    return _stream(client, body, ctx, unwrapRoot: unwrapRoot);
+  }
   final response = fromResponsesResponse(
     await client.create(body),
     unwrapRoot: unwrapRoot,
@@ -94,4 +103,112 @@ Future<ModelResponse> runResponses({
     );
   }
   return response;
+}
+
+Future<ModelResponse> _stream(
+  ResponsesClient client,
+  Map<String, dynamic> body,
+  ActionFnArg<ModelResponseChunk, ModelRequest, void> ctx, {
+  required bool unwrapRoot,
+}) async {
+  final unwrapper = unwrapRoot ? WrapperStreamUnwrapper() : null;
+  void send(Part part) =>
+      ctx.sendChunk(ModelResponseChunk(index: 0, content: [part]));
+  void sendText(String text) {
+    if (text.isNotEmpty) send(TextPart(text: text));
+  }
+
+  final calls = <Object?, ToolRequest>{};
+  final argumentsSent = <Object?>{};
+  void sendArguments(Object? index, ToolRequest call, Object? input) {
+    argumentsSent.add(index);
+    send(
+      ToolRequestPart(
+        toolRequest: ToolRequest(
+          ref: call.ref,
+          name: call.name,
+          input: input,
+          partial: true,
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic>? terminal;
+  await for (final event in client.stream(body)) {
+    switch (event['type']) {
+      case 'response.output_text.delta':
+        final delta = event['delta'] as String? ?? '';
+        sendText(unwrapper == null ? delta : unwrapper.push(delta));
+      case 'response.reasoning_summary_text.delta':
+        send(ReasoningPart(reasoning: event['delta'] as String? ?? ''));
+      case 'response.output_item.added':
+        final item = event['item'];
+        if (item is! Map || item['type'] != 'function_call') continue;
+        // Text before a tool call is a preamble, not the output.
+        if (unwrapper != null) sendText(unwrapper.passThrough());
+        final call = ToolRequest(
+          ref: item['call_id'] as String?,
+          name: item['name'] as String? ?? '',
+          partial: true,
+        );
+        calls[event['output_index']] = call;
+        send(ToolRequestPart(toolRequest: call));
+      case 'response.function_call_arguments.done':
+        final index = event['output_index'];
+        final call = calls[index];
+        final arguments = event['arguments'] ?? '';
+        if (call == null ||
+            argumentsSent.contains(index) ||
+            arguments is! String) {
+          continue;
+        }
+        final Object? input;
+        try {
+          input = decodeToolArguments(arguments, name: call.name);
+        } on GenkitException {
+          // Possibly cut off by the token cap: output_item.done decides by its
+          // status.
+          continue;
+        }
+        sendArguments(index, call, input);
+      case 'response.output_item.done':
+        final index = event['output_index'];
+        final item = event['item'];
+        if (item is! Map) continue;
+        switch (item['type']) {
+          case 'function_call' when !argumentsSent.contains(index):
+            final arguments = functionCallInput(item.cast<String, dynamic>());
+            if (arguments == null) continue;
+            final call =
+                calls[index] ??
+                ToolRequest(
+                  ref: item['call_id'] as String?,
+                  name: item['name'] as String? ?? '',
+                );
+            sendArguments(index, call, arguments.input);
+        }
+      case 'response.completed' ||
+          'response.incomplete' ||
+          'response.failed' ||
+          'response.cancelled':
+        final response = event['response'];
+        if (response is! Map) {
+          throw GenkitException(
+            'The ${event['type']} event holds no response object.',
+            status: StatusCode.internal,
+            details: jsonEncode(event),
+          );
+        }
+        terminal = response.cast<String, dynamic>();
+    }
+  }
+  if (terminal == null) {
+    throw GenkitException(
+      'The response stream ended before the response completed.',
+      status: StatusCode.unavailable,
+    );
+  }
+  if (unwrapper != null) sendText(unwrapper.flush());
+  return fromResponsesResponse(terminal, unwrapRoot: unwrapRoot);
 }

@@ -304,8 +304,10 @@ advertise tools, but take function tools on Chat Completions only with
 `reasoningEffort: 'none'`. That effort is the default for `gpt-5.4`,
 `gpt-5.4-mini`, `gpt-5.4-nano` and `gpt-5.5`; set it yourself for the others.
 The plugin does not check the effort for you.
-`gpt-6-astra` and `gpt-6.1-sol` take tools only on the Responses API, which
-this plugin does not use, so they advertise no tools.
+`gpt-6-astra`, `gpt-6.1-sol` and their `-healthcare` variants take tools only
+on the Responses API. They advertise tools; a request with tools on Chat
+Completions fails with `INVALID_ARGUMENT`, so use `openAI.responsesModel()` for
+it.
 
 The catalog is not the set of usable models. Any OpenAI-compatible model works
 by passing its name to `model()`; a name that is not curated takes the current

@@ -738,6 +738,7 @@ class OpenAIPlugin extends GenkitPlugin {
         }
         if (provider.supportsResponses) {
           _refuseResponsesOnlyKeys(modelRequest.config);
+          _refuseChatTools(wireModel, modelRequest);
         }
         // Levels first, model second. `gpt-4o` with `'extreme'` has two
         // things wrong with it, and the level is the one the caller can fix
@@ -883,6 +884,19 @@ class OpenAIPlugin extends GenkitPlugin {
     );
   }
 
+  /// Rejects Genkit tools for a curated model that takes them only on the
+  /// Responses API, naming the way to get them.
+  void _refuseChatTools(String wireModel, ModelRequest request) {
+    if (!_responsesHost || (request.tools?.isEmpty ?? true)) return;
+    if (customModels.any((m) => m.name == wireModel)) return;
+    if (!chatToolsUnsupportedModels.contains(wireModel.toLowerCase())) return;
+    throw GenkitException(
+      '$wireModel does not take tools on the chat_completions transport. Use '
+      "openAI.responsesModel('$wireModel') or set transport: 'responses'.",
+      status: StatusCode.invalidArgument,
+    );
+  }
+
   /// Serves a chat model request through `POST /responses`.
   Future<ModelResponse> _generateResponses(
     String modelName,
@@ -918,6 +932,7 @@ class OpenAIPlugin extends GenkitPlugin {
         options: options,
         wireModel: wireModel,
         objectSchemaRoot: provider.objectSchemaRoot,
+        ownHost: _responsesHost,
         ctx: ctx,
       );
     } catch (e, stackTrace) {

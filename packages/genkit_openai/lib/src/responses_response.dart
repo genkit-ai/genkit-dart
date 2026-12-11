@@ -16,14 +16,9 @@ import 'dart:convert';
 
 import 'package:genkit/plugin.dart';
 
+import 'responses_items.dart';
 import 'responses_models.dart';
 import 'schema_root.dart';
-
-/// Key of the plugin's own entry in part and message metadata.
-const openAIMetadataKey = 'openai';
-
-/// Key, under [openAIMetadataKey], of the output item a part was read from.
-const itemMetadataKey = 'item';
 
 /// The status for the error [code] of a failed Responses API response.
 ///
@@ -87,34 +82,22 @@ ModelResponse fromResponsesResponse(
     }
   }
 
-  final parts = <Part>[];
   final refusals = <String>[];
-  for (final item in output) {
-    switch (item['type']) {
-      case 'message':
-        for (final entry in _entries(item['content'])) {
-          switch (entry['type']) {
-            case 'output_text':
-              parts.add(TextPart(text: entry['text'] as String? ?? ''));
-            case 'refusal':
-              refusals.add(entry['refusal'] as String? ?? '');
-          }
-        }
-      case 'reasoning':
-        final summary = _entries(item['summary']);
-        if (summary.isEmpty) {
-          parts.add(_customPart(item));
-        }
-        for (final entry in summary) {
-          parts.add(ReasoningPart(reasoning: entry['text'] as String? ?? ''));
-        }
-      default:
-        parts.add(_customPart(item));
-    }
-  }
+  final parts = [
+    for (final item in output)
+      ...partsOfItem(item, refusals, completed: status == 'completed'),
+  ];
 
-  var message = Message(role: Role.model, content: parts);
-  if (unwrapRoot) message = unwrapMessage(message);
+  var message = Message(
+    role: Role.model,
+    content: parts,
+    metadata: {
+      openAIMetadataKey: {responseIdMetadataKey: ?response['id']},
+    },
+  );
+  if (unwrapRoot && !output.any((item) => item['type'] == 'function_call')) {
+    message = unwrapMessage(message);
+  }
 
   final (finishReason, finishMessage) = _finish(response, refusals);
   return ModelResponse(
@@ -125,22 +108,6 @@ ModelResponse fromResponsesResponse(
     raw: response,
   );
 }
-
-/// A part for an output item with no Genkit equivalent. The item itself is
-/// kept in the part's metadata.
-CustomPart _customPart(Map<String, dynamic> item) => CustomPart(
-  custom: {
-    openAIMetadataKey: {'type': item['type']},
-  },
-  metadata: {
-    openAIMetadataKey: {itemMetadataKey: item},
-  },
-);
-
-List<Map<String, dynamic>> _entries(Object? list) => [
-  if (list is List)
-    for (final entry in list.whereType<Map>()) entry.cast<String, dynamic>(),
-];
 
 (FinishReason, String?) _finish(
   Map<String, dynamic> response,

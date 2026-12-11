@@ -65,14 +65,14 @@ void main() {
             ],
           },
         ],
+        'include': ['reasoning.encrypted_content'],
       });
     });
 
-    test('store is sent as set', () async {
-      expect(
-        (await bodyFor(config: OpenAIResponsesOptions(store: true)))['store'],
-        isTrue,
-      );
+    test('store is sent as set, without the encrypted reasoning', () async {
+      final body = await bodyFor(config: OpenAIResponsesOptions(store: true));
+      expect(body['store'], isTrue);
+      expect(body, isNot(contains('include')));
     });
 
     test('maps the sampling and reasoning keys', () async {
@@ -95,7 +95,7 @@ void main() {
       expect(body['user'], 'u-1');
       expect(body['reasoning'], {'effort': 'low', 'summary': 'auto'});
       expect(body['text'], {'verbosity': 'high'});
-      for (final key in ['strict', 'timeout', 'transport', 'include']) {
+      for (final key in ['strict', 'timeout', 'transport']) {
         expect(body, isNot(contains(key)), reason: key);
       }
     });
@@ -112,7 +112,7 @@ void main() {
         },
       );
       expect(body.error, isNull);
-      expect(calls.single.body.keys, {'model', 'store', 'input'});
+      expect(calls.single.body.keys, {'model', 'store', 'input', 'include'});
     });
 
     test('leading system messages become instructions', () async {
@@ -206,20 +206,47 @@ void main() {
         completion(failedWith(StatusCode.invalidArgument, contains('gpt-4o'))),
       );
     });
+  });
 
-    test('Genkit tools are not supported yet', () async {
-      ai.defineTool(
-        name: 'noop',
-        description: 'Does nothing',
-        fn: (input, ctx) async => .response({}),
-      );
-      final response = await ai.generate(
-        model: openAI.responsesModel('gpt-5.4-nano'),
-        prompt: 'hi',
-        toolNames: ['noop'],
-      );
-      expect(response, failedWith(StatusCode.unimplemented));
-    });
+  test('an item id is sent once, though an edit splits its item', () async {
+    final envelope = {
+      'openai': {
+        'item': {
+          'id': 'msg_1',
+          'type': 'message',
+          'role': 'assistant',
+          'content': [
+            {'type': 'output_text'},
+          ],
+        },
+      },
+    };
+    final body = await bodyFor(
+      prompt: null,
+      messages: [
+        Message(
+          role: Role.user,
+          content: [TextPart(text: 'hi')],
+        ),
+        Message(
+          role: Role.model,
+          content: [
+            TextPart(text: 'a', metadata: envelope),
+            ToolRequestPart(
+              toolRequest: ToolRequest(ref: 'call_1', name: 't', input: {}),
+            ),
+            TextPart(text: 'b', metadata: envelope),
+          ],
+        ),
+        Message(
+          role: Role.user,
+          content: [TextPart(text: 'more')],
+        ),
+      ],
+    );
+    final ids = [for (final item in body['input'] as List) (item as Map)['id']];
+    expect(ids, [null, 'msg_1', null, null, null]);
+    expect(((body['input'] as List)[3] as Map)['type'], 'message');
   });
 
   group('text.format', () {
