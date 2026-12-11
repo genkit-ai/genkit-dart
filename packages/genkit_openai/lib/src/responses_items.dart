@@ -43,6 +43,10 @@ const annotationsMetadataKey = 'annotations';
 /// came from.
 const responseIdMetadataKey = 'responseId';
 
+/// Key, under [openAIMetadataKey], of the `previous_response_id` the response
+/// a model message came from was chained onto.
+const previousResponseIdMetadataKey = 'previousResponseId';
+
 /// Key, under [openAIMetadataKey], of whether a model message's response was
 /// stored: the `store` value its request was sent with.
 const storedMetadataKey = 'stored';

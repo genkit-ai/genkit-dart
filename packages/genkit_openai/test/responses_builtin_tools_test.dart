@@ -616,6 +616,93 @@ void main() {
       },
     );
 
+    test('chains onto a stored response made from the config id', () async {
+      final body = await bodyFor([
+        user('one'),
+        Message(
+          role: Role.model,
+          content: [TextPart(text: 'a')],
+          metadata: {
+            'openai': {
+              'responseId': 'resp_1',
+              'previousResponseId': 'resp_config',
+              'stored': true,
+            },
+          },
+        ),
+        user('two'),
+      ]);
+      expect(body['previous_response_id'], 'resp_1');
+      expect(
+        (body['input'] as List).map(
+          (i) => (((i as Map)['content'] as List).single as Map)['text'],
+        ),
+        ['two'],
+      );
+    });
+
+    test('a prompt-only tool loop chains onto each new response', () async {
+      calls = [];
+      var turn = 0;
+      final ai = Genkit(
+        isDevEnv: false,
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: responsesWire(
+              calls,
+              reply: (body) {
+                turn++;
+                return {
+                  ...responseJson(
+                    id: 'resp_$turn',
+                    output: turn == 1
+                        ? [
+                            {
+                              'id': 'fc_1',
+                              'type': 'function_call',
+                              'status': 'completed',
+                              'call_id': 'call_1',
+                              'name': 'lookup',
+                              'arguments': '{}',
+                            },
+                          ]
+                        : null,
+                  ),
+                  'previous_response_id': body['previous_response_id'],
+                };
+              },
+            ),
+          ),
+        ],
+      );
+      addTearDown(ai.shutdown);
+      ai.defineTool(
+        name: 'lookup',
+        description: 'Looks up a thing',
+        fn: (input, ctx) async => .response('found'),
+      );
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'hi',
+        toolNames: ['lookup'],
+        config: OpenAIResponsesOptions(previousResponseId: 'resp_config'),
+      );
+      expect(response.text, 'ok');
+      expect(response.message!.metadata?['openai'], {
+        'responseId': 'resp_2',
+        'previousResponseId': 'resp_1',
+        'stored': true,
+      });
+      expect(calls.map((c) => c.body['previous_response_id']), [
+        'resp_config',
+        'resp_1',
+      ]);
+      expect((calls[1].body['input'] as List).map((i) => (i as Map)['type']), [
+        'function_call_output',
+      ]);
+    });
+
     test('an explicit store: true is kept', () async {
       expect((await bodyFor([user('hi')], store: true))['store'], isTrue);
     });

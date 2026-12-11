@@ -116,30 +116,44 @@ final _logger = Logger('genkit_openai');
 
 /// The message a request chained onto [previousResponseId] continues from:
 /// the newest stored model message after the model message whose response
-/// id is [previousResponseId], else that message.
+/// id is [previousResponseId], else that message. Without such a message, the
+/// newest stored model message from the first one whose response was chained
+/// onto [previousResponseId], as a prompt-only tool loop builds.
 ///
-/// Null when no model message has [previousResponseId].
+/// Null when there is neither.
 ({int index, String responseId})? _chainPoint(
   List<Message> messages,
   String previousResponseId,
 ) {
-  final start = messages.lastIndexWhere(
+  final own = messages.lastIndexWhere(
     (m) =>
         m.role == Role.model &&
-        switch (m.metadata?[openAIMetadataKey]) {
-          {responseIdMetadataKey: final String id} => id == previousResponseId,
-          _ => false,
-        },
+        _openAIMetadataOf(m)?[responseIdMetadataKey] == previousResponseId,
   );
-  if (start < 0) return null;
-  for (var i = messages.length - 1; i > start; i--) {
+  final from = own >= 0
+      ? own + 1
+      : messages.indexWhere(
+          (m) =>
+              m.role == Role.model &&
+              _openAIMetadataOf(m)?[previousResponseIdMetadataKey] ==
+                  previousResponseId,
+        );
+  if (from < 0) return null;
+  for (var i = messages.length - 1; i >= from; i--) {
     if (messages[i].role != Role.model) continue;
     if (_storedResponseIdOf(messages[i]) case final id?) {
       return (index: i, responseId: id);
     }
   }
-  return (index: start, responseId: previousResponseId);
+  return own >= 0 ? (index: own, responseId: previousResponseId) : null;
 }
+
+/// The `metadata.openai` map of [message], or null when it has none.
+Map<Object?, Object?>? _openAIMetadataOf(Message message) =>
+    switch (message.metadata?[openAIMetadataKey]) {
+      final Map<Object?, Object?> map => map,
+      _ => null,
+    };
 
 /// The `metadata.openai.responseId` of [message], or null when it has none
 /// or its response was not stored.

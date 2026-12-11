@@ -678,12 +678,15 @@ on both APIs. On Responses:
   when you persist a history.
 - **`previousResponseId`** continues from a stored response instead, and
   `store` defaults to `true`. Each model message holds its response id at
-  `metadata.openai.responseId`. When the history holds the model message
-  with that id, the chain point is the newest stored model message
+  `metadata.openai.responseId`, and the id its response was chained onto at
+  `metadata.openai.previousResponseId`. When the history holds the model
+  message with that id, the chain point is the newest stored model message
   (`metadata.openai.stored: true`) after it, else that message, so a tool
   loop continues from its newest turn; only the messages after the chain
-  point are sent. Otherwise the request chains onto `previousResponseId` and
-  sends the whole history. `previousResponseId` with `store: false` fails with
+  point are sent. When it holds only model messages chained onto that id, as
+  a tool loop from a prompt does, the chain point is the newest stored one.
+  Otherwise the request chains onto `previousResponseId` and sends the whole
+  history. `previousResponseId` with `store: false` fails with
   `INVALID_ARGUMENT`: the next turn would chain to a response that was not
   stored.
 - **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent

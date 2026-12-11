@@ -96,6 +96,8 @@ ModelResponse fromResponsesResponse(
     metadata: {
       openAIMetadataKey: {
         responseIdMetadataKey: ?response['id'],
+        if (response['previous_response_id'] case final String previous)
+          previousResponseIdMetadataKey: previous,
         storedMetadataKey: stored,
       },
     },
