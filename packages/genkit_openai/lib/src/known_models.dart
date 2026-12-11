@@ -615,6 +615,8 @@ final _compatInfo = <KnownOpenAIModel, ModelInfo>{
 /// behind one still takes no image input, and describing it as multimodal
 /// would invite image parts the backend rejects. A model OpenAI has shut down
 /// is no longer curated, so it takes [dynamicModelInfo] like any other name.
+/// An uncurated id in [responsesOnlyModels] takes the Responses capabilities,
+/// not the generic info its name reads as.
 ///
 /// OpenAI's *deployment* does not carry over: the label names OpenAI's
 /// offering, the lifecycle stage tracks OpenAI's retirement schedule, and the
@@ -624,6 +626,9 @@ final _compatInfo = <KnownOpenAIModel, ModelInfo>{
 ModelInfo compatModelInfo(String modelName) {
   final curated = knownOpenAIModelFor(modelName);
   if (curated != null) return _compatInfo[curated]!;
+  if (matchesCuratedModel(responsesOnlyModels, modelName)) {
+    return _responsesInfo;
+  }
   return dynamicModelInfo(modelName);
 }
 
