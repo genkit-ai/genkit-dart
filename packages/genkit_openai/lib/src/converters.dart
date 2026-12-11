@@ -156,7 +156,7 @@ abstract final class GenkitConverter {
       if (media.url.startsWith('data:')) {
         // Parse data URI: data:<mediaType>;base64,<data>
         final commaIdx = media.url.indexOf(',');
-        if (!_isBase64DataUrl(media.url)) {
+        if (!isBase64DataUrl(media.url)) {
           // Both the image and the file part are rebuilt as
           // `data:<type>;base64,<data>`, so a percent-encoded payload such as
           // `data:text/plain,hello` would go out claiming to be base64 when
@@ -184,7 +184,7 @@ abstract final class GenkitConverter {
         return sdk.ContentPart.fileData(
           data: base64Data,
           mediaType: mimeType,
-          filename: _filenameForMimeType(mimeType),
+          filename: filenameForMimeType(mimeType),
         );
       }
       return sdk.ContentPart.imageUrl(
@@ -219,7 +219,7 @@ abstract final class GenkitConverter {
   }
 
   /// Whether [url] is a well-formed `data:` URL whose header says `base64`.
-  static bool _isBase64DataUrl(String url) {
+  static bool isBase64DataUrl(String url) {
     final comma = url.indexOf(',');
     if (comma < 0) return false;
     return url
@@ -242,7 +242,7 @@ abstract final class GenkitConverter {
   ///
   /// OpenAI infers a document's type from its filename extension, but Genkit's
   /// [Media] does not carry a filename, so one is derived from the MIME type.
-  static String _filenameForMimeType(String mimeType) {
+  static String filenameForMimeType(String mimeType) {
     final ext = switch (mimeType.toLowerCase()) {
       'application/pdf' => 'pdf',
       'text/plain' => 'txt',
