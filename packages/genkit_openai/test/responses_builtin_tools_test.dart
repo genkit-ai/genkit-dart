@@ -191,6 +191,7 @@ void main() {
           {'name': 'x'},
         ],
         'web_search',
+        [const Duration(seconds: 1)],
       ]) {
         final response = await generate({'tools': tools});
         expect(response, failedWith(StatusCode.invalidArgument));

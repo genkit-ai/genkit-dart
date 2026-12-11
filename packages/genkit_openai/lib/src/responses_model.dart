@@ -97,7 +97,7 @@ void _checkBuiltInTools(Object? tools) {
     if (tool is! Map || tool['type'] is! String) {
       throw GenkitException(
         'Each entry in tools must be an OpenAI tool object with a "type"; '
-        'got ${jsonEncode(tool)}.',
+        'got $tool.',
         status: StatusCode.invalidArgument,
       );
     }
