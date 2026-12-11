@@ -152,7 +152,7 @@ List<Map<String, dynamic>> _entries(Object? list) => [
       'Response incomplete: content_filter.',
     ),
     'incomplete' => (FinishReason.other, 'Response incomplete: $reason.'),
-    'cancelled' => (FinishReason.other, 'Response cancelled.'),
+    'cancelled' => (FinishReason.aborted, 'Response cancelled.'),
     'completed' => (FinishReason.stop, null),
     _ => (FinishReason.unknown, null),
   };

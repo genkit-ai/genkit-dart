@@ -150,6 +150,12 @@ void main() {
       expect(response.finishMessage, 'Response incomplete: something_new.');
     });
 
+    test('a cancelled response is aborted', () {
+      final response = _map(responseJson(status: 'cancelled'));
+      expect(response.finishReason, FinishReason.aborted);
+      expect(response.finishMessage, 'Response cancelled.');
+    });
+
     test('a failed response throws its error', () {
       expect(
         () => _map(
