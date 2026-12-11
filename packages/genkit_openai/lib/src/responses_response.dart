@@ -100,8 +100,12 @@ ModelResponse fromResponsesResponse(
               refusals.add(entry['refusal'] as String? ?? '');
           }
         }
-      case 'reasoning' when _entries(item['summary']).isNotEmpty:
-        for (final entry in _entries(item['summary'])) {
+      case 'reasoning':
+        final summary = _entries(item['summary']);
+        if (summary.isEmpty) {
+          parts.add(_customPart(item));
+        }
+        for (final entry in summary) {
           parts.add(ReasoningPart(reasoning: entry['text'] as String? ?? ''));
         }
       default:
