@@ -132,6 +132,13 @@ void main() {
       }
     });
 
+    test('an uncurated Responses-only id keeps responsesSupports on another '
+        'host', () {
+      for (final id in ['gpt-5.2-codex', 'codex-mini-latest', 'o1-pro']) {
+        expect(compatModelInfo(id).supports, responsesSupports, reason: id);
+      }
+    });
+
     test('the stage is carried into ModelInfo', () {
       for (final model in KnownOpenAIModel.values) {
         expect(model.info.stage, model.stage.wireName, reason: model.id);
