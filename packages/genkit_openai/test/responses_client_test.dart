@@ -142,6 +142,20 @@ void main() {
       expect(delays, [const Duration(seconds: 3), const Duration(seconds: 3)]);
     });
 
+    test('backs off when Retry-After is not finite', () async {
+      final result = await client(
+        (attempt) => attempt < 1
+            ? _reply(429, _error('Slow down.'), {'retry-after': 'Infinity'})
+            : _reply(200, {'id': 'resp_1'}),
+      ).create({});
+      expect(result, {'id': 'resp_1'});
+      expect(delays.single, greaterThanOrEqualTo(const Duration(seconds: 1)));
+      expect(
+        delays.single,
+        lessThanOrEqualTo(const Duration(seconds: 1) * 1.1),
+      );
+    });
+
     test('backs off without Retry-After, then gives up', () async {
       await expectLater(
         client((_) => _reply(429, _error('Slow down.'))).create({}),

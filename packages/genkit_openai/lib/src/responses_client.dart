@@ -149,11 +149,11 @@ final class ResponsesClient {
   /// order, or null when neither holds a number.
   static Duration? _retryAfter(Map<String, String> headers) {
     final ms = double.tryParse(headers['retry-after-ms'] ?? '');
-    if (ms != null && ms >= 0) {
+    if (ms != null && ms.isFinite && ms >= 0) {
       return Duration(microseconds: (ms * 1000).round());
     }
     final seconds = double.tryParse(headers['retry-after'] ?? '');
-    if (seconds != null && seconds >= 0) {
+    if (seconds != null && seconds.isFinite && seconds >= 0) {
       return Duration(microseconds: (seconds * 1000000).round());
     }
     return null;
