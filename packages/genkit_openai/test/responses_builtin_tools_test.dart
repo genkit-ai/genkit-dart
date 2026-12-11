@@ -405,6 +405,24 @@ void main() {
       }
     });
 
+    test('an image without an id is not sent, with a warning', () {
+      final warnings = <String>[];
+      final subscription = Logger.root.onRecord
+          .where((r) => r.level == Level.WARNING)
+          .listen((r) => warnings.add(r.message));
+      addTearDown(subscription.cancel);
+
+      final items = itemsOfModelMessage(
+        messageOf([
+          {...image}..remove('id'),
+          messageItem('a cat'),
+        ], stored: true),
+        stateless: false,
+      );
+      expect(items.map((i) => i['type']), ['message']);
+      expect(warnings, [allOf(contains('generated image'), contains('no id'))]);
+    });
+
     test('an image with a role other than assistant is not sent', () {
       final warnings = <String>[];
       final subscription = Logger.root.onRecord

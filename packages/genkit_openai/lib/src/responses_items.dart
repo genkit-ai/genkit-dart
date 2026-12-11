@@ -326,12 +326,18 @@ List<Map<String, dynamic>> itemsOfModelMessage(
           'its response was not stored, so the API cannot find it. Use '
           'store: true for multi-turn image work.',
         );
-      } else if (envelope?['type'] == 'image_generation_call' &&
-          (isData || envelope!['id'] is String)) {
-        items.add({
-          ...envelope!,
-          'result': isData ? url.substring(url.indexOf(',') + 1) : null,
-        });
+      } else if (envelope?['type'] == 'image_generation_call') {
+        if (envelope!['id'] is String) {
+          items.add({
+            ...envelope,
+            'result': isData ? url.substring(url.indexOf(',') + 1) : null,
+          });
+        } else {
+          _logger.warning(
+            'Dropping a generated image from a model message: its item has '
+            'no id, so the API cannot find it.',
+          );
+        }
       } else {
         _logger.warning(
           'Dropping a media part from a model message: the responses '
