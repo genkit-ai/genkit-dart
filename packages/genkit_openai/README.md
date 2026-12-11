@@ -707,10 +707,10 @@ on both APIs. On Responses:
 - **Refusals** finish with `FinishReason.blocked` and the refusal text in
   `finishMessage`.
 - `stop`, `presencePenalty`, `frequencyPenalty` and `seed` are Chat
-  Completions settings and are not sent. `store`, `strict`, `tools` and
-  `timeout` are Responses settings and a Chat Completions request does not
-  send them. It refuses `previousResponseId` and `reasoningSummary` with
-  `INVALID_ARGUMENT`.
+  Completions settings and are not sent. `store`, `strict` and `timeout` are
+  Responses settings and a Chat Completions request does not send them. It
+  refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
+  with `INVALID_ARGUMENT`.
 - An output item that needs an action from your code (`computer_call`,
   `shell_call` and similar) fails the request with `UNIMPLEMENTED`.
 

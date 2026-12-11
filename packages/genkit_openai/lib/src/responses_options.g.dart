@@ -25,10 +25,10 @@ part of 'responses_options.dart';
 ///
 /// The options of both transports in one schema. `stop`, `presencePenalty`,
 /// `frequencyPenalty` and `seed` are Chat Completions settings and a Responses
-/// request does not send them. `store`, `strict`, the `tools` config key and
-/// `timeout` are Responses settings and a Chat Completions request does not
-/// send them. A Chat Completions request refuses `previousResponseId` and
-/// `reasoningSummary` with INVALID_ARGUMENT.
+/// request does not send them. `store`, `strict` and `timeout` are Responses
+/// settings and a Chat Completions request does not send them. A Chat
+/// Completions request refuses `previousResponseId`, `reasoningSummary` and a
+/// non-empty `tools` config key with INVALID_ARGUMENT.
 base class OpenAIModelOptions {
   /// Creates a [OpenAIModelOptions] from a JSON map.
   factory OpenAIModelOptions.fromJson(Map<String, dynamic> json) =>
