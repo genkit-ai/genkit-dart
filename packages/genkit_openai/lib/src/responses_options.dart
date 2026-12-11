@@ -142,11 +142,88 @@ abstract class $OpenAIModelOptions {
   int? get timeout;
 }
 
-/// Options for a request the Responses API serves.
-///
-/// The fields of [OpenAIModelOptions] that the Responses API takes, with
-/// [transport] set to `responses` unless given.
-final class OpenAIResponsesOptions extends OpenAIModelOptions {
+/// The fields of [OpenAIResponsesOptions].
+@Schema()
+abstract class $OpenAIResponsesFields {
+  /// Model version override (e.g., 'gpt-4o-2024-08-06')
+  String? get version;
+
+  /// Sampling temperature (0.0 - 2.0)
+  @DoubleField(minimum: 0.0, maximum: 2.0)
+  double? get temperature;
+
+  /// Nucleus sampling (0.0 - 1.0)
+  @DoubleField(minimum: 0.0, maximum: 1.0)
+  double? get topP;
+
+  /// Maximum tokens to generate
+  int? get maxTokens;
+
+  /// User identifier for abuse detection
+  String? get user;
+
+  /// Forces `{"type": "json_object"}` on the request.
+  ///
+  /// Only consulted when Genkit's own output config says nothing about the
+  /// format. Any explicit `outputFormat` wins, including `'text'`, which
+  /// suppresses this rather than conflicting with it; `outputSchema` wins too
+  /// and additionally constrains the shape.
+  ///
+  /// OpenAI rejects json_object unless the conversation also asks for JSON, so
+  /// the prompt must say so. Prefer `outputSchema` where the shape is known.
+  bool? get jsonMode;
+
+  /// Visual detail level for images ('auto', 'low', 'high')
+  @StringField(enumValues: ['auto', 'low', 'high'])
+  String? get visualDetailLevel;
+
+  /// How hard a reasoning model should think before answering.
+  ///
+  /// Which levels are accepted varies by model and host. A level newer than
+  /// `openai_dart` needs an SDK bump.
+  @StringField(
+    enumValues: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+  )
+  String? get reasoningEffort;
+
+  /// How much the model should say in its answer.
+  ///
+  /// A GPT-5-family parameter, and unrelated to [reasoningEffort]: this
+  /// shortens or lengthens the reply, not the thinking behind it.
+  @StringField(enumValues: ['low', 'medium', 'high'])
+  String? get verbosity;
+
+  /// Which API serves the request: `chat_completions` or `responses`.
+  ///
+  /// [OpenAIResponsesOptions] sets `responses` unless given.
+  @StringField(enumValues: ['chat_completions', 'responses'])
+  String? get transport;
+
+  /// Whether OpenAI keeps the response.
+  ///
+  /// Unset, the response is not stored.
+  bool? get store;
+
+  /// Asks a reasoning model for a summary of its reasoning.
+  @StringField(enumValues: ['auto', 'concise', 'detailed'])
+  String? get reasoningSummary;
+
+  /// Whether the reply must match the output schema exactly.
+  ///
+  /// Unset, the schema guides the reply but is not enforced, as on Chat
+  /// Completions. Strict mode needs every property listed in `required` and
+  /// `additionalProperties: false` on every object.
+  bool? get strict;
+
+  /// Request timeout in milliseconds.
+  ///
+  /// Unset, ten minutes.
+  int? get timeout;
+}
+
+/// Options for a request the Responses API serves, with [transport] set to
+/// `responses` unless given.
+final class OpenAIResponsesOptions extends OpenAIResponsesFields {
   /// Creates options for the Responses transport.
   OpenAIResponsesOptions({
     super.version,
@@ -172,7 +249,7 @@ final class OpenAIResponsesOptions extends OpenAIModelOptions {
   // core uses a reference's config only when the request has none.
   static final SchemanticType<OpenAIResponsesOptions> $schema =
       SchemanticType.from(
-        jsonSchema: _responsesJsonSchema(),
+        jsonSchema: OpenAIResponsesFields.$schema.jsonSchema(),
         parse: (json) {
           final map = (json as Map).cast<String, dynamic>();
           return OpenAIResponsesOptions._fromJson({
@@ -181,27 +258,6 @@ final class OpenAIResponsesOptions extends OpenAIModelOptions {
           });
         },
       );
-}
-
-/// Union config keys that only Chat Completions sends.
-const _chatOnlyConfigKeys = {
-  'stop',
-  'presencePenalty',
-  'frequencyPenalty',
-  'seed',
-};
-
-/// [OpenAIModelOptions.$schema] without [_chatOnlyConfigKeys].
-Map<String, Object?> _responsesJsonSchema() {
-  final schema = OpenAIModelOptions.$schema.jsonSchema();
-  final properties = (schema['properties']! as Map).cast<String, Object?>();
-  return {
-    ...schema,
-    'properties': {
-      for (final MapEntry(:key, :value) in properties.entries)
-        if (!_chatOnlyConfigKeys.contains(key)) key: value,
-    },
-  };
 }
 
 /// Responses transport config keys with no Chat Completions meaning, which a
