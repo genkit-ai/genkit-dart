@@ -26,6 +26,8 @@ import 'dart:convert';
 import 'package:genkit/plugin.dart';
 import 'package:logging/logging.dart';
 
+import 'converters.dart';
+
 final _logger = Logger('genkit_openai');
 
 /// Key of the plugin's own entry in part and message metadata.
@@ -40,6 +42,14 @@ const annotationsMetadataKey = 'annotations';
 /// Key, under [openAIMetadataKey], of the id of the response a model message
 /// came from.
 const responseIdMetadataKey = 'responseId';
+
+/// Key, under [openAIMetadataKey], of the `previous_response_id` the response
+/// a model message came from was chained onto.
+const previousResponseIdMetadataKey = 'previousResponseId';
+
+/// Key, under [openAIMetadataKey], of whether a model message's response was
+/// stored: the `store` value its request was sent with.
+const storedMetadataKey = 'stored';
 
 /// Item types that carry what the caller sends, not what the model produced.
 const _inputOnlyItemTypes = {
@@ -135,6 +145,9 @@ List<Part> partsOfItem(
           metadata: _openAI(_without(item, const {'name', 'arguments'})),
         ),
       ];
+    case 'image_generation_call'
+        when item['result'] is String && (item['result'] as String).isNotEmpty:
+      return [imagePart(item)];
     default:
       return [_carrier(item)];
   }
@@ -147,6 +160,50 @@ Part _carrier(Map<String, dynamic> item) => CustomPart(
   },
   metadata: _openAI(item),
 );
+
+/// The image of an `image_generation_call` [item] whose `result` is set.
+///
+/// Its type comes from the image's leading bytes, then `output_format`,
+/// then PNG.
+MediaPart imagePart(Map<String, dynamic> item) {
+  final result = item['result'] as String;
+  final contentType =
+      _sniffImageType(result) ?? 'image/${item['output_format'] ?? 'png'}';
+  return MediaPart(
+    media: Media(
+      url: 'data:$contentType;base64,$result',
+      contentType: contentType,
+    ),
+    metadata: _openAI(_without(item, const {'result'})),
+  );
+}
+
+String? _sniffImageType(String base64) {
+  final List<int> bytes;
+  try {
+    // 16 base64 characters decode to the 12 bytes the longest signature needs.
+    bytes = base64Decode(base64.length < 16 ? base64 : base64.substring(0, 16));
+  } on FormatException {
+    return null;
+  }
+  bool startsWith(List<int> signature, [int offset = 0]) {
+    if (bytes.length < offset + signature.length) return false;
+    for (var i = 0; i < signature.length; i++) {
+      if (bytes[offset + i] != signature[i]) return false;
+    }
+    return true;
+  }
+
+  if (startsWith(const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return 'image/png';
+  }
+  if (startsWith(const [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (startsWith(ascii.encode('GIF8'))) return 'image/gif';
+  if (startsWith(ascii.encode('RIFF')) && startsWith(ascii.encode('WEBP'), 8)) {
+    return 'image/webp';
+  }
+  return null;
+}
 
 /// The decoded arguments of a `function_call` [item], or null when the item
 /// did not complete or its arguments are not JSON.
@@ -189,10 +246,17 @@ Object? decodeToolArguments(String arguments, {required Object? name}) {
 /// reasoning item without `encrypted_content` cannot be used by the API, so
 /// it is not sent, and the ids of the message's other items are dropped with
 /// it: they point at a stored response this request cannot see.
+///
+/// The API finds a generated image by its id, so one is sent only from a
+/// message whose response was stored, and always with its id.
 List<Map<String, dynamic>> itemsOfModelMessage(
   Message message, {
   required bool stateless,
 }) {
+  final stored = switch (message.metadata?[openAIMetadataKey]) {
+    {storedMetadataKey: true} => true,
+    _ => false,
+  };
   final items = <Map<String, dynamic>>[];
   // The item the previous part went into, while the next part may join it.
   Map<String, dynamic>? open;
@@ -243,17 +307,43 @@ List<Map<String, dynamic>> itemsOfModelMessage(
         }
       } else {
         open = null;
-        // A cut-off function call is never sent back.
-        if (envelope['type'] != 'function_call' && !_isInputOnly(envelope)) {
+        // A cut-off function call or an image generation without an image is
+        // never sent back.
+        if (envelope['type'] != 'function_call' &&
+            envelope['type'] != 'image_generation_call' &&
+            !_isInputOnly(envelope)) {
           items.add({...envelope});
         }
       }
     } else if (part.isMedia) {
       open = null;
-      _logger.warning(
-        'Dropping a media part from a model message: the responses transport '
-        'cannot send media as assistant input.',
-      );
+      final url = part.media!.url;
+      final isData =
+          url.startsWith('data:') && GenkitConverter.isBase64DataUrl(url);
+      if (envelope?['type'] == 'image_generation_call' && !stored) {
+        _logger.warning(
+          'Dropping generated image ${envelope!['id']} from a model message: '
+          'its response was not stored, so the API cannot find it. Use '
+          'store: true for multi-turn image work.',
+        );
+      } else if (envelope?['type'] == 'image_generation_call') {
+        if (envelope!['id'] is String) {
+          items.add({
+            ...envelope,
+            'result': isData ? url.substring(url.indexOf(',') + 1) : null,
+          });
+        } else {
+          _logger.warning(
+            'Dropping a generated image from a model message: its item has '
+            'no id, so the API cannot find it.',
+          );
+        }
+      } else {
+        _logger.warning(
+          'Dropping a media part from a model message: the responses '
+          'transport sends only generated images back as assistant input.',
+        );
+      }
     } else if (part.isText || part.isData) {
       final text = part.isText ? part.text! : jsonEncode(part.data);
       if (envelope?['type'] == 'message') {
@@ -300,23 +390,37 @@ List<Map<String, dynamic>> itemsOfModelMessage(
   if (!items.any(unusable)) return items;
   return [
     for (final item in items)
-      if (!unusable(item)) _without(item, const {'id'}),
+      if (item['type'] == 'image_generation_call')
+        item
+      else if (!unusable(item))
+        _without(item, const {'id'}),
   ];
 }
 
 /// [items] with the `id` dropped from each item whose id an earlier item
 /// already has.
+///
+/// The API finds a generated image only by its id, so a repeated image is
+/// not sent at all.
 List<Map<String, dynamic>> withoutRepeatedIds(
   List<Map<String, dynamic>> items,
 ) {
   final seen = <Object>{};
-  return [
-    for (final item in items)
-      switch (item['id']) {
-        final Object id when !seen.add(id) => _without(item, const {'id'}),
-        _ => item,
-      },
-  ];
+  final result = <Map<String, dynamic>>[];
+  for (final item in items) {
+    final Object? id = item['id'];
+    if (id == null || seen.add(id)) {
+      result.add(item);
+    } else if (item['type'] == 'image_generation_call') {
+      _logger.warning(
+        'Dropping generated image $id from a model message: an earlier '
+        'message already sends it, and the API rejects it without its id.',
+      );
+    } else {
+      result.add(_without(item, const {'id'}));
+    }
+  }
+  return result;
 }
 
 bool _hasOtherRole(Map<String, dynamic> envelope) {

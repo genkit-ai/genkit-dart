@@ -631,6 +631,89 @@ and `high`; Ministral and Codestral take none. A model declared through
 `models:` with a `CustomModelDefinition` skips that check, so the effort is
 sent and the API decides.
 
+## Responses API
+
+The `openAI()` plugin speaks two OpenAI APIs: Chat Completions
+(`POST /chat/completions`) and Responses (`POST /responses`). Each chat model
+request picks one with the `transport` setting, in this order:
+
+1. `transport` in the request config: `'chat_completions'` or `'responses'`.
+2. The plugin option: `openAI(transport: OpenAITransport.responses)`.
+3. The model. On OpenAI's own host, a model only the Responses API serves
+   (`gpt-5.5-pro`, `gpt-5.3-codex` and the other curated `-pro` and codex
+   models) uses Responses. Every other request uses Chat Completions. Behind
+   a custom `baseUrl` the default is always Chat Completions, and an explicit
+   `'responses'` still works.
+
+`deepSeek()`, `xAI()` and `mistral()` serve Chat Completions only, and refuse
+`'responses'` with `INVALID_ARGUMENT`.
+
+```dart
+// A Responses-only model needs nothing extra.
+await ai.generate(model: openAI.model('gpt-5.5-pro'), prompt: 'Hello');
+
+// Any model, pinned to the Responses API.
+await ai.generate(
+  model: openAI.responsesModel('gpt-5.4-nano'),
+  prompt: 'Hello',
+  config: OpenAIResponsesOptions(
+    reasoningEffort: 'low',
+    reasoningSummary: 'auto',
+  ),
+);
+```
+
+`openAI.responsesModel()` is the same model action as `openAI.model()`. Its
+config type, `OpenAIResponsesOptions`, sets `transport: 'responses'` unless
+you set another value.
+
+Streaming, Genkit tools, `toolChoice`, structured output and media input work
+on both APIs. On Responses:
+
+- **No server state by default.** Requests send `store: false` and the full
+  history. Each part of a model reply keeps the output item it came from at
+  `metadata.openai.item`, without its text, and the next request rebuilds the
+  item from that and the part's current content. Reasoning therefore carries
+  over between turns, and an edited part is sent as edited. Keep part metadata
+  when you persist a history.
+- **`previousResponseId`** continues from a stored response instead, and
+  `store` defaults to `true`. Each model message holds its response id at
+  `metadata.openai.responseId`, and the id its response was chained onto at
+  `metadata.openai.previousResponseId`. When the history holds the model
+  message with that id, the chain point is the newest stored model message
+  (`metadata.openai.stored: true`) after it, else that message, so a tool
+  loop continues from its newest turn; only the messages after the chain
+  point are sent. When it holds only model messages chained onto that id, as
+  a tool loop from a prompt does, the chain point is the newest stored one.
+  Otherwise the request chains onto `previousResponseId` and sends the whole
+  history. `previousResponseId` with `store: false` fails with
+  `INVALID_ARGUMENT`: the next turn would chain to a response that was not
+  stored.
+- **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent
+  unchanged:
+
+  ```dart
+  config: OpenAIResponsesOptions(tools: [{'type': 'web_search'}]),
+  ```
+
+  Their calls come back as `custom` parts (`{'openai': {'type':
+  'web_search_call'}}`), which are not text and are sent back on the next
+  turn. A generated image comes back as a media part. Declare function tools
+  as Genkit tools: a `function` entry in `tools` is refused.
+- **Use `store: true` for multi-turn image work.** A generated image is sent
+  back on the next turn only from a stored response (`metadata.openai.stored`
+  on the model message); otherwise it is left out with a warning.
+- **Citations** are on the text part at `metadata.openai.annotations`.
+- **Refusals** finish with `FinishReason.blocked` and the refusal text in
+  `finishMessage`.
+- `stop`, `presencePenalty`, `frequencyPenalty` and `seed` are Chat
+  Completions settings and are not sent. `store`, `strict` and `timeout` are
+  Responses settings and a Chat Completions request does not send them. It
+  refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
+  with `INVALID_ARGUMENT`.
+- An output item that needs an action from your code (`computer_call`,
+  `shell_call` and similar) fails the request with `UNIMPLEMENTED`.
+
 ## Reasoning
 
 The o-series and the GPT-5 family take a `reasoningEffort`, which trades latency
@@ -694,6 +777,21 @@ The `OpenAIChatOptions` class supports the following options:
 - `reasoningEffort` (String?, 'none'|'minimal'|'low'|'medium'|'high'|'xhigh'|'max') -
   How hard a reasoning model thinks before answering
 - `verbosity` (String?, 'low'|'medium'|'high') - How much the model says in its answer
+- `transport` (String?, 'chat_completions'|'responses') - Which API serves the
+  request. See [Responses API](#responses-api)
+
+`OpenAIResponsesOptions` has the same options except `stop`,
+`presencePenalty`, `frequencyPenalty` and `seed`, and adds:
+
+- `store` (bool?) - Whether OpenAI keeps the response. Defaults to `false`, or
+  `true` with `previousResponseId`
+- `previousResponseId` (String?) - Continues from a stored response
+- `reasoningSummary` (String?, 'auto'|'concise'|'detailed') - Asks for a
+  summary of the model's reasoning, returned as `ReasoningPart`s
+- `strict` (bool?) - Enforces the output schema exactly. Defaults to `false`,
+  as on Chat Completions
+- `tools` (List<Map<String, dynamic>>?) - OpenAI built-in tools
+- `timeout` (int?) - Request timeout in milliseconds. Defaults to 10 minutes
 
 The `OpenAISpeechOptions` class supports the following options:
 

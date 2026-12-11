@@ -87,8 +87,12 @@ void main() {
         reasoningEffort: 'low',
         verbosity: 'low',
         store: true,
+        previousResponseId: 'resp_1',
         reasoningSummary: 'auto',
         strict: true,
+        tools: [
+          {'type': 'web_search'},
+        ],
         timeout: 1,
       ).toJson();
       final union = _properties(OpenAIModelOptions.$schema.jsonSchema()).keys;

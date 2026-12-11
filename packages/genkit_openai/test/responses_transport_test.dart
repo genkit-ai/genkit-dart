@@ -237,7 +237,16 @@ void main() {
   });
 
   group('Responses-only keys on chat_completions', () {
-    for (final (key, value) in [('reasoningSummary', 'auto')]) {
+    for (final (key, value) in [
+      ('previousResponseId', 'resp_1'),
+      ('reasoningSummary', 'auto'),
+      (
+        'tools',
+        [
+          {'type': 'web_search'},
+        ],
+      ),
+    ]) {
       test('$key is refused', () async {
         expect(
           await run(
@@ -260,6 +269,23 @@ void main() {
         expect(calls.single.path, endsWith('/chat/completions'));
       });
     }
+
+    test('an empty previousResponseId is not refused', () async {
+      await run(
+        model: 'gpt-5.4-nano',
+        config: {'transport': 'chat_completions', 'previousResponseId': ''},
+      );
+      expect(calls.single.path, endsWith('/chat/completions'));
+    });
+
+    test('an empty tools list is not refused or sent', () async {
+      await run(
+        model: 'gpt-5.4-nano',
+        config: {'transport': 'chat_completions', 'tools': []},
+      );
+      expect(calls.single.path, endsWith('/chat/completions'));
+      expect(calls.single.body, isNot(contains('tools')));
+    });
   });
 
   group('Responses keys with a chat meaning on chat_completions', () {
