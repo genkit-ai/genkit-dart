@@ -203,12 +203,12 @@ Future<ModelResponse> _stream(
         terminal = response.cast<String, dynamic>();
     }
   }
-  if (unwrapper != null) sendText(unwrapper.flush());
   if (terminal == null) {
     throw GenkitException(
       'The response stream ended before the response completed.',
       status: StatusCode.unavailable,
     );
   }
+  if (unwrapper != null) sendText(unwrapper.flush());
   return fromResponsesResponse(terminal, unwrapRoot: unwrapRoot);
 }

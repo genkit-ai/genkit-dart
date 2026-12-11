@@ -185,6 +185,14 @@ void main() {
     expect(result, failedWith(StatusCode.unavailable));
   });
 
+  test('a stream that ends early sends no held-back text', () async {
+    final result = await stream([
+      _sse([_textDelta('{"va')]),
+    ], scalar: true);
+    expect(result, failedWith(StatusCode.unavailable));
+    expect(chunks, isEmpty);
+  });
+
   test('a terminal event without a response object fails', () async {
     final result = await stream([
       _sse([
