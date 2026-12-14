@@ -586,7 +586,13 @@ final class SystemOne extends GenkitPlugin {
   /// base URL, or an account from one. A test replaces it, so a run does
   /// not depend on the developer's shell; apps leave it alone.
   @visibleForTesting
-  static String? Function(String name) environment = getConfigVar;
+  static String? Function(String name) environment = _configVar;
+
+  /// genkit's [getConfigVar], off the web: there it reads a variable by a
+  /// name that is not a constant, which compiled JavaScript refuses.
+  static String? _configVar(String name) => _isWeb ? null : getConfigVar(name);
+
+  static const _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
   @override
   String get name => _provider;

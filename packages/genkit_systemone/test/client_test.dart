@@ -274,6 +274,40 @@ void main() {
     expect(timeouts.single.isActive, isFalse);
   });
 
+  test('a cancel during a Retry-After wait stops its timer', () async {
+    final timers = <(Duration, Timer)>[];
+    await runZoned(
+      () async {
+        final controller = CancellationController();
+        final client = DecideClient(
+          httpClient: MockClient(
+            (req) async =>
+                http.Response('busy', 503, headers: {'retry-after': '20'}),
+          ),
+          baseUrl: 'https://decisions.test',
+          endpoint: Endpoint(name: 'test', path: ''),
+        );
+        final call = client.decide('m', request(), cancel: controller.token);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        controller.cancel('caller gave up');
+        await expectLater(call, throwsA(isA<CancelledException>()));
+      },
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, f) {
+          final timer = parent.createTimer(zone, duration, f);
+          timers.add((duration, timer));
+          return timer;
+        },
+      ),
+    );
+    final waits = [
+      for (final (duration, timer) in timers)
+        if (duration == const Duration(seconds: 20)) timer,
+    ];
+    expect(waits, hasLength(1));
+    expect(waits.single.isActive, isFalse);
+  });
+
   test('a timeout aborts the attempt it ends', () async {
     final aborted = <bool>[];
     final client = DecideClient(

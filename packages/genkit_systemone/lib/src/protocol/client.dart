@@ -191,10 +191,9 @@ final class DecideClient {
     this.apiKey = '',
     this.headers = const {},
     this.timeout,
-    Sleep? sleep,
+    this._sleep,
     Random? random,
-  }) : _sleep = sleep ?? Future<void>.delayed,
-       _random = random ?? Random();
+  }) : _random = random ?? Random();
 
   /// Sends the requests.
   final http.Client httpClient;
@@ -214,7 +213,8 @@ final class DecideClient {
   /// Bounds one attempt; null leaves it to [httpClient].
   final Duration? timeout;
 
-  final Sleep _sleep;
+  /// The wait between attempts; a timer that a cancel stops when null.
+  final Sleep? _sleep;
   final Random _random;
 
   /// Posts one request and decodes the answers.
@@ -401,7 +401,15 @@ final class DecideClient {
         if (failure.retryAfter case final retryAfter?) {
           delay = retryAfter > _retryAfterCap ? _retryAfterCap : retryAfter;
         }
-        final slept = _sleep(delay);
+        Timer? timer;
+        final Future<void> slept;
+        if (_sleep case final sleep?) {
+          slept = sleep(delay);
+        } else {
+          final done = Completer<void>();
+          timer = Timer(delay, done.complete);
+          slept = done.future;
+        }
         if (cancel == null) {
           await slept;
         } else {
@@ -415,6 +423,8 @@ final class DecideClient {
             await Future.any([slept, woke.future]);
           } finally {
             stopListening();
+            // A cancel ends the wait; the timer would keep the process alive.
+            timer?.cancel();
           }
           if (cancel.isCancelled) throw _stopped(cancel, failure.error);
         }

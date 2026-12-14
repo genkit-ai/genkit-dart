@@ -494,8 +494,8 @@ client; the HTTP request itself is aborted only on a client that supports
 
 A 3xx is `FAILED_PRECONDITION` and not retried: no redirect is followed, so
 the key's handling never depends on the transport's redirect rules. That holds
-on native platforms; in a browser, `BrowserClient` follows or refuses a
-redirect by the browser's rules. A response over 8 MiB fails with `INTERNAL`,
+on native platforms; in a browser, `BrowserClient` refuses a redirect as a
+network error, which is retried and reported as `UNAVAILABLE`. A response over 8 MiB fails with `INTERNAL`,
 saying so; Go cuts it at 8 MiB and then fails to parse it, also `INTERNAL`.
 
 A base URL must be http or https with a host, and no user info, query, or
