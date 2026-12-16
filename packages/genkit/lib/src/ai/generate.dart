@@ -659,8 +659,7 @@ Future<GenerateResult> _runGenerateLoop(
 
   // A stream should show a tool request before its response. Not every model
   // streams its tool requests (some only return them in the final message), so
-  // the ones this turn's chunks did not carry are sent here. A callback that
-  // throws is left to propagate, as for the tool response chunk below.
+  // the ones this turn's chunks did not carry are sent here.
   if (ctx.streamingRequested) {
     final unstreamed = <Part>[
       for (final part in response.message?.content ?? const <Part>[])
@@ -672,7 +671,29 @@ Future<GenerateResult> _runGenerateLoop(
           part,
     ];
     if (unstreamed.isNotEmpty) {
-      sendModelChunk(ModelResponseChunk(role: Role.model, content: unstreamed));
+      try {
+        sendModelChunk(
+          ModelResponseChunk(role: Role.model, content: unstreamed),
+        );
+      } catch (e) {
+        // A stream callback that throws fails this turn like a failing model
+        // call: the history this turn entered with is kept, so earlier
+        // completed turns are not lost. The model did answer, so its
+        // accounting (usage, raw) stays on the failed response.
+        final aborted = _abortResponseIfCancelled(
+          e,
+          ctx.cancel,
+          history: options.messages,
+          config: options.config,
+        );
+        if (aborted != null) return aborted;
+        return _failedResponse(
+          history: options.messages,
+          config: options.config,
+          cause: e,
+          base: response,
+        );
+      }
     }
   }
 

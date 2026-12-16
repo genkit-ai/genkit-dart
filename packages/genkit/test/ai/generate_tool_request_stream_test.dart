@@ -378,6 +378,36 @@ void main() {
       expect(toolRuns, 0);
     });
 
+    test('a callback that throws on a later turn keeps the turns that '
+        'completed', () async {
+      defineScriptedModel([
+        (chunks: [], message: [_request('toolA', ref: 'ref1')]),
+        (chunks: [], message: [_request('toolA', ref: 'ref2')]),
+        (chunks: [], message: [TextPart(text: 'done')]),
+      ]);
+
+      var requestChunks = 0;
+      final response = await genkit.generate(
+        model: modelRef(_modelName),
+        prompt: 'go',
+        toolNames: ['toolA'],
+        onChunk: (chunk) {
+          // Fails on the second turn's tool request chunk only.
+          if (chunk.role == Role.model && ++requestChunks == 2) {
+            throw StateError('callback failed');
+          }
+        },
+      );
+
+      expect(response.finishReason, FinishReason.failed);
+      expect(response.error?.message, contains('callback failed'));
+      // The first tool round is kept, the failed turn's message is not.
+      expect(
+        [for (final m in response.messages) m.role],
+        [Role.user, Role.model, Role.tool],
+      );
+    });
+
     test('without streaming nothing changes', () async {
       defineScriptedModel([
         (
