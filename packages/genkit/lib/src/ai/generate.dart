@@ -581,6 +581,31 @@ Future<GenerateResult> _runGenerateLoop(
   var currentChunkRole = Role.model;
   var modelHasSentChunks = false;
 
+  // Sends a chunk of this turn's model call, advancing the message index when
+  // the role changes mid-turn.
+  void sendModelChunk(ModelResponseChunk chunk) {
+    final currentRole = chunk.role ?? Role.model;
+    if (currentRole != currentChunkRole && modelHasSentChunks) {
+      messageIndex++;
+    }
+    currentChunkRole = currentRole;
+    modelHasSentChunks = true;
+
+    ctx.sendChunk(
+      ModelResponseChunk(
+        index: chunk.index ?? messageIndex,
+        content: chunk.content,
+        role: currentChunkRole,
+        custom: chunk.custom,
+        aggregated: chunk.aggregated,
+      ),
+    );
+  }
+
+  // Tool requests the model streamed this turn, so the ones it only put in
+  // its final message can be streamed for it below.
+  final streamedToolRequests = <String>{};
+
   // Execute model with middleware. If the turn is cancelled mid-call, resolve
   // with an aborted response carrying this turn's input history (the partial
   // model output already went out as stream chunks and is intentionally not
@@ -595,22 +620,13 @@ Future<GenerateResult> _runGenerateLoop(
       ActionFnArg(
         streamingRequested: ctx.streamingRequested,
         sendChunk: (chunk) {
-          final currentRole = chunk.role ?? Role.model;
-          if (currentRole != currentChunkRole && modelHasSentChunks) {
-            messageIndex++;
+          for (final part in chunk.content) {
+            final toolRequest = part.toolRequestPart?.toolRequest;
+            if (toolRequest != null) {
+              streamedToolRequests.add(_toolRequestKey(toolRequest));
+            }
           }
-          currentChunkRole = currentRole;
-          modelHasSentChunks = true;
-
-          ctx.sendChunk(
-            ModelResponseChunk(
-              index: chunk.index ?? messageIndex,
-              content: chunk.content,
-              role: currentChunkRole,
-              custom: chunk.custom,
-              aggregated: chunk.aggregated,
-            ),
-          );
+          sendModelChunk(chunk);
         },
         context: ctx.context,
         cancel: ctx.cancel,
@@ -640,6 +656,46 @@ Future<GenerateResult> _runGenerateLoop(
   final parser = format
       ?.handler(requestOptions.output?.jsonSchema)
       .parseMessage;
+
+  // A stream should show a tool request before its response. Not every model
+  // streams its tool requests (some only return them in the final message), so
+  // the ones this turn's chunks did not carry are sent here.
+  if (ctx.streamingRequested) {
+    final unstreamed = <Part>[
+      for (final part in response.message?.content ?? const <Part>[])
+        if (part.toolRequestPart?.toolRequest case final toolRequest?
+            when !streamedToolRequests.contains(_toolRequestKey(toolRequest)) &&
+                // A model may stream the request without the ref its final
+                // message has.
+                !streamedToolRequests.contains('name:${toolRequest.name}'))
+          part,
+    ];
+    if (unstreamed.isNotEmpty) {
+      try {
+        sendModelChunk(
+          ModelResponseChunk(role: Role.model, content: unstreamed),
+        );
+      } catch (e) {
+        // A stream callback that throws fails this turn like a failing model
+        // call: the history this turn entered with is kept, so earlier
+        // completed turns are not lost. The model did answer, so its
+        // accounting (usage, raw) stays on the failed response.
+        final aborted = _abortResponseIfCancelled(
+          e,
+          ctx.cancel,
+          history: options.messages,
+          config: options.config,
+        );
+        if (aborted != null) return aborted;
+        return _failedResponse(
+          history: options.messages,
+          config: options.config,
+          cause: e,
+          base: response,
+        );
+      }
+    }
+  }
 
   if (requestOptions.returnToolRequests ?? false) {
     return GenerateResult(response, request: currentRequest, output: null);
@@ -1393,6 +1449,15 @@ ModelResponse _buildInterruptedResponse(
     request: originalResponse?.request,
     operation: originalResponse?.operation,
   );
+}
+
+/// Identifies a tool request within a turn: its ref, or its name without one.
+String _toolRequestKey(ToolRequest toolRequest) {
+  final ref = toolRequest.ref;
+  // An empty ref is no ref: as a key it would be shared by unrelated requests.
+  return ref != null && ref.isNotEmpty
+      ? 'ref:$ref'
+      : 'name:${toolRequest.name}';
 }
 
 void _recordResumedMetadata(Map<String, dynamic>? runOptionsMetadata) {
