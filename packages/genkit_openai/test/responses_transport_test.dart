@@ -69,6 +69,15 @@ void main() {
     return calls.single.path.split('/').last;
   }
 
+  Future<List<String>> listed(String baseUrl) async {
+    final listing = await OpenAIPlugin(
+      apiKey: 'test-key',
+      httpClient: responsesWire(calls, modelIds: ['gpt-5.3-codex']),
+      baseUrl: baseUrl,
+    ).list();
+    return [for (final action in listing) action.name];
+  }
+
   group('transport resolution', () {
     final cases = <(String, Map<String, dynamic>?, OpenAITransport?, String)>[
       // Model default.
@@ -114,20 +123,44 @@ void main() {
       );
     });
 
-    for (final host in ['eu.api.openai.com', 'us.api.openai.com']) {
+    for (final host in [
+      'eu.api.openai.com',
+      'us.api.openai.com',
+      'au.api.openai.com',
+      'jp.api.openai.com',
+    ]) {
       test('the regional host $host keeps the model default', () async {
         expect(
           await pathFor(model: 'o3-pro', baseUrl: 'https://$host/v1'),
           'responses',
         );
       });
+
+      test('the regional host $host lists a codex model', () async {
+        expect(
+          await listed('https://$host/v1'),
+          contains('openai/gpt-5.3-codex'),
+        );
+      });
     }
 
-    for (final host in ['evil-api.openai.com', 'api.openai.com.example.com']) {
+    for (final host in [
+      'evil-api.openai.com',
+      'notapi.openai.com',
+      'api.openai.com.example.com',
+      'au.api.openai.com.example.com',
+    ]) {
       test('a look-alike host $host defaults to chat', () async {
         expect(
           await pathFor(model: 'o3-pro', baseUrl: 'https://$host/v1'),
           'completions',
+        );
+      });
+
+      test('a look-alike host $host hides a codex model', () async {
+        expect(
+          await listed('https://$host/v1'),
+          isNot(contains('openai/gpt-5.3-codex')),
         );
       });
     }

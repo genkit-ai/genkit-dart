@@ -50,13 +50,11 @@ const callerActionItemTypes = <String>{
   'custom_tool_call',
 };
 
-/// OpenAI's own API hosts, where the curated data applies. Exact names only:
-/// a suffix match would take in any host under `openai.com`.
-const openAIHosts = <String>{
-  'api.openai.com',
-  'eu.api.openai.com',
-  'us.api.openai.com',
-};
+/// Whether [host] is one of OpenAI's own API hosts, where the curated data
+/// applies: `api.openai.com` or a regional host under it, such as
+/// `eu.api.openai.com`.
+bool isOpenAIHost(String host) =>
+    host == 'api.openai.com' || host.endsWith('.api.openai.com');
 
 /// Whether [name] is one of [bases], or a suffixed form of one such as a
 /// dated snapshot (`gpt-5.5-pro-2026-04-23`). Case-insensitive.

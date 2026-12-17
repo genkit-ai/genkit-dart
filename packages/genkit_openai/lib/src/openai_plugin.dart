@@ -116,7 +116,7 @@ class OpenAIPlugin extends GenkitPlugin {
   final OpenAITransport? _defaultTransport;
 
   /// Whether the curated Responses data applies: the provider serves the
-  /// Responses API and [baseUrl] dials one of [openAIHosts].
+  /// Responses API and [baseUrl] dials OpenAI. See [isOpenAIHost].
   final bool _responsesHost;
 
   /// Creates an [OpenAIPlugin].
@@ -143,7 +143,7 @@ class OpenAIPlugin extends GenkitPlugin {
        _responsesHost =
            (provider ?? openAIProvider).supportsResponses &&
            (baseUrl == null ||
-               openAIHosts.contains(Uri.tryParse(baseUrl)?.host)) {
+               isOpenAIHost(Uri.tryParse(baseUrl)?.host ?? '')) {
     final name = _pluginName;
     if (name.isEmpty || name.contains('/')) {
       throw GenkitException(
