@@ -214,12 +214,49 @@ void main() {
       expect(
         await sent('done', [
           MediaPart(media: Media(url: 'data:audio/mpeg;base64,SUQz')),
+          MediaPart(media: Media(url: 'data:video/mp4;base64,AAAA')),
         ]),
-        'done\n\n[audio/mpeg content omitted: not supported by the model]',
+        'done\n\n[audio/mpeg content omitted: not supported by the model]'
+        '\n\n[video/mp4 content omitted: not supported by the model]',
       );
-      expect(
-        warnings.single,
+      expect(warnings, [
         allOf(contains('record_total'), contains('audio/mpeg')),
+        allOf(contains('record_total'), contains('video/mp4')),
+      ]);
+    });
+
+    test('leaves out data URLs that are not base64', () async {
+      final warnings = <String>[];
+      final sub = Logger.root.onRecord
+          .where((r) => r.level == Level.WARNING)
+          .listen((r) => warnings.add(r.message));
+      addTearDown(sub.cancel);
+      expect(
+        await sent('done', [
+          MediaPart(media: Media(url: 'data:text/plain,hello')),
+          MediaPart(media: Media(url: 'data:image/svg+xml;utf8,<svg/>')),
+        ]),
+        'done\n\n[text/plain content omitted: not supported by the model]'
+        '\n\n[image/svg+xml content omitted: not supported by the model]',
+      );
+      expect(warnings, [
+        allOf(contains('text/plain'), isNot(contains('hello'))),
+        allOf(contains('image/svg+xml'), isNot(contains('<svg/>'))),
+      ]);
+    });
+
+    test('leaves out application/octet-stream', () async {
+      expect(
+        await sent('done', [
+          MediaPart(
+            media: Media(
+              url: 'data:application/octet-stream;base64,AAAA',
+              contentType: 'application/octet-stream',
+            ),
+          ),
+        ]),
+        'done\n\n[application/octet-stream content omitted: not supported by '
+        'the model]',
       );
     });
   });

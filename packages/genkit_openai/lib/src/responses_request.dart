@@ -383,8 +383,8 @@ Map<String, dynamic> _toolOutput(
 
 /// One content entry for a [part] that the tool [toolName] returned.
 ///
-/// Audio and video become a note, since the tool has already run and failing
-/// the request would lose its result.
+/// Media the API does not take becomes a note, since the tool has already run
+/// and failing the request would lose its result.
 Map<String, dynamic> _toolContent(
   Part part,
   String? visualDetailLevel, {
@@ -392,9 +392,12 @@ Map<String, dynamic> _toolContent(
 }) {
   if (part.media case final media?) {
     final mimeType = GenkitConverter.mimeTypeOf(media);
-    if (!_isAudioOrVideo(mimeType)) {
-      return _userContent(part, visualDetailLevel);
-    }
+    final unsupported =
+        _isAudioOrVideo(mimeType) ||
+        mimeType.toLowerCase() == 'application/octet-stream' ||
+        (media.url.startsWith('data:') &&
+            !GenkitConverter.isBase64DataUrl(media.url));
+    if (!unsupported) return _userContent(part, visualDetailLevel);
     _logger.warning(
       'Leaving out $mimeType content that tool "$toolName" returned: the '
       'responses transport does not accept it.',

@@ -722,8 +722,10 @@ on both APIs. On Responses:
   It refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
   with `INVALID_ARGUMENT`.
 - **Images and files from a tool** (`.response(output, parts: [...])`) go to
-  the model in the tool's output, after `output`. Text, data and resource
-  parts go as text. Audio and video are replaced by a note, with a warning.
+  the model in the tool's output, after `output`. Text and data parts go as
+  text. A resource part goes as its URI only. Types the API does not take
+  (audio, video, non-base64 data URLs, `application/octet-stream`) are
+  replaced by a note, with a warning.
   On Chat Completions, only `output` is sent.
 - System messages take text only. Any other part is refused with
   `INVALID_ARGUMENT`.
