@@ -469,7 +469,12 @@ void main() {
         await ai.generate(
           model: openAI.responsesModel('gpt-5.4-nano'),
           messages: [ask, message, ask, message, ask],
-          config: OpenAIResponsesOptions(store: store),
+          // An id the history does not hold: the stored request then sends the
+          // whole history instead of chaining onto a message in it.
+          config: OpenAIResponsesOptions(
+            store: store,
+            previousResponseId: store ? 'resp_elsewhere' : null,
+          ),
         );
         final images = (calls.last.body['input'] as List).cast<Map>().where(
           (i) => i['type'] == 'image_generation_call',
@@ -532,7 +537,7 @@ void main() {
 
     Future<Map<String, dynamic>> bodyFor(
       List<Message> messages, {
-      String previous = 'resp_config',
+      String? previous = 'resp_config',
       bool? store,
     }) async {
       await ai.generate(
@@ -759,6 +764,32 @@ void main() {
       ]);
     });
 
+    test(
+      'sends everything when its newest direct follow-up is not stored',
+      () async {
+        Message followUp(String id, {required bool stored}) => Message(
+          role: Role.model,
+          content: [TextPart(text: id)],
+          metadata: {
+            'openai': {
+              'responseId': id,
+              'previousResponseId': 'resp_config',
+              'stored': stored,
+            },
+          },
+        );
+        final body = await bodyFor([
+          user('one'),
+          followUp('resp_1', stored: true),
+          user('two'),
+          followUp('resp_2', stored: false),
+          user('three'),
+        ]);
+        expect(body['previous_response_id'], 'resp_config');
+        expect(body['input'], hasLength(5));
+      },
+    );
+
     test('an explicit store: true is kept', () async {
       expect((await bodyFor([user('hi')], store: true))['store'], isTrue);
     });
@@ -865,6 +896,76 @@ void main() {
       final body = calls.single.body;
       expect(body, isNot(contains('previous_response_id')));
       expect(body['input'], hasLength(3));
+    });
+
+    test('store: true chains onto the newest stored response', () async {
+      Message system(String text) => Message(
+        role: Role.system,
+        content: [TextPart(text: text)],
+      );
+      final body = await bodyFor(
+        [
+          system('Be brief.'),
+          user('one'),
+          model('a', responseId: 'resp_1'),
+          user('two'),
+          model('b', responseId: 'resp_2'),
+          system('Be formal.'),
+          user('three'),
+          model('c', responseId: 'resp_3', stored: false),
+          user('four'),
+        ],
+        previous: null,
+        store: true,
+      );
+      expect(body['previous_response_id'], 'resp_2');
+      expect(body['store'], isTrue);
+      expect(body['instructions'], 'Be brief.');
+      expect(inputKinds(body), ['developer', 'user', 'assistant', 'user']);
+    });
+
+    test('store: true with no stored response sends everything', () async {
+      final body = await bodyFor(
+        [
+          user('one'),
+          model('a', responseId: 'resp_1', stored: false),
+          user('two'),
+          model('b'),
+          user('three'),
+          model('c', responseId: ''),
+          user('four'),
+        ],
+        previous: null,
+        store: true,
+      );
+      expect(body, isNot(contains('previous_response_id')));
+      expect(body['store'], isTrue);
+      expect(body['input'], hasLength(7));
+    });
+
+    test('a store: true tool loop chains onto each new response', () async {
+      final ai = toolLoopAi();
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'hi',
+        toolNames: ['lookup'],
+        config: OpenAIResponsesOptions(store: true),
+      );
+      await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [...first.messages, user('more')],
+        config: OpenAIResponsesOptions(store: true),
+      );
+      expect(calls.map((c) => c.body['previous_response_id']), [
+        null,
+        'resp_turn_1',
+        'resp_turn_2',
+      ]);
+      expect(calls.map((c) => inputKinds(c.body)), [
+        ['user'],
+        ['function_call_output'],
+        ['user'],
+      ]);
     });
   });
 }

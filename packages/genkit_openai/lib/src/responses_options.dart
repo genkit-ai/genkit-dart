@@ -122,6 +122,11 @@ abstract class $OpenAIModelOptions {
   /// Whether OpenAI keeps the response. Responses transport only.
   ///
   /// Unset, the response is not stored, unless [previousResponseId] is set.
+  ///
+  /// With `true` and no [previousResponseId], the request continues from the
+  /// newest stored model message in the history. Only the leading system
+  /// messages and the messages after it are sent, so edits to earlier
+  /// messages have no effect. With no such message the whole history is sent.
   bool? get store;
 
   /// Continues from a response OpenAI stored. Responses transport only.
@@ -220,6 +225,11 @@ abstract class $OpenAIResponsesFields {
   /// Whether OpenAI keeps the response.
   ///
   /// Unset, the response is not stored, unless [previousResponseId] is set.
+  ///
+  /// With `true` and no [previousResponseId], the request continues from the
+  /// newest stored model message in the history. Only the leading system
+  /// messages and the messages after it are sent, so edits to earlier
+  /// messages have no effect. With no such message the whole history is sent.
   bool? get store;
 
   /// Continues from a response OpenAI stored.

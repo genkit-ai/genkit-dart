@@ -56,9 +56,9 @@ final _logger = Logger('genkit_openai');
     final id => id,
   };
   final store = options.store ?? previousResponseId != null;
-  final chain = previousResponseId == null
-      ? null
-      : _chainPoint(messages, previousResponseId);
+  final chain = store || previousResponseId != null
+      ? _chainPoint(messages, previousResponseId)
+      : null;
   // The server holds the history up to the chain point, so only what follows
   // it is sent.
   final start = chain == null ? leadingSystem.length : chain.index + 1;
@@ -114,38 +114,42 @@ final _logger = Logger('genkit_openai');
   );
 }
 
-/// The message a request chained onto [previousResponseId] continues from:
-/// the newest stored model message after the model message whose response
-/// id is [previousResponseId], else that message. Without such a message, the
-/// newest stored model message from the first one whose response was chained
-/// onto [previousResponseId], as a prompt-only tool loop builds.
+/// The message a chained request continues from.
 ///
-/// Null when there is neither.
+/// Without [previousResponseId], the newest stored model message. With it,
+/// the newest stored model message after the model message whose response id
+/// is [previousResponseId], else that message. Without such a message, the
+/// newest stored model message from the newest one whose response was chained
+/// onto [previousResponseId] on, as a prompt-only tool loop builds.
+///
+/// Null when there is none of these.
 ({int index, String responseId})? _chainPoint(
   List<Message> messages,
-  String previousResponseId,
+  String? previousResponseId,
 ) {
-  final own = messages.lastIndexWhere(
+  ({int index, String responseId})? newestStored({required int from}) {
+    for (var i = messages.length - 1; i >= from; i--) {
+      if (messages[i].role != Role.model) continue;
+      if (_storedResponseIdOf(messages[i]) case final id?) {
+        return (index: i, responseId: id);
+      }
+    }
+    return null;
+  }
+
+  if (previousResponseId == null) return newestStored(from: 0);
+  int newestWith(String key) => messages.lastIndexWhere(
     (m) =>
         m.role == Role.model &&
-        _openAIMetadataOf(m)?[responseIdMetadataKey] == previousResponseId,
+        _openAIMetadataOf(m)?[key] == previousResponseId,
   );
-  final from = own >= 0
-      ? own + 1
-      : messages.indexWhere(
-          (m) =>
-              m.role == Role.model &&
-              _openAIMetadataOf(m)?[previousResponseIdMetadataKey] ==
-                  previousResponseId,
-        );
-  if (from < 0) return null;
-  for (var i = messages.length - 1; i >= from; i--) {
-    if (messages[i].role != Role.model) continue;
-    if (_storedResponseIdOf(messages[i]) case final id?) {
-      return (index: i, responseId: id);
-    }
+  final own = newestWith(responseIdMetadataKey);
+  if (own >= 0) {
+    return newestStored(from: own + 1) ??
+        (index: own, responseId: previousResponseId);
   }
-  return own >= 0 ? (index: own, responseId: previousResponseId) : null;
+  final followUp = newestWith(previousResponseIdMetadataKey);
+  return followUp < 0 ? null : newestStored(from: followUp);
 }
 
 /// The `metadata.openai` map of [message], or null when it has none.
@@ -159,7 +163,9 @@ Map<Object?, Object?>? _openAIMetadataOf(Message message) =>
 /// or its response was not stored.
 String? _storedResponseIdOf(Message message) =>
     switch (message.metadata?[openAIMetadataKey]) {
-      {responseIdMetadataKey: final String id, storedMetadataKey: true} => id,
+      {responseIdMetadataKey: final String id, storedMetadataKey: true}
+          when id.isNotEmpty =>
+        id,
       _ => null,
     };
 

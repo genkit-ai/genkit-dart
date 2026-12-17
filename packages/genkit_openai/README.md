@@ -684,11 +684,18 @@ on both APIs. On Responses:
   (`metadata.openai.stored: true`) after it, else that message, so a tool
   loop continues from its newest turn; only the messages after the chain
   point are sent. When it holds only model messages chained onto that id, as
-  a tool loop from a prompt does, the chain point is the newest stored one.
-  Otherwise the request chains onto `previousResponseId` and sends the whole
-  history. With `store: false` the request still chains, but OpenAI does not
-  keep the new response: later requests never chain onto it, and send its
-  messages again.
+  a tool loop from a prompt does, the chain point is the newest stored
+  model message at or after the newest of them. Otherwise the request chains
+  onto `previousResponseId` and sends the whole history. With `store: false`
+  the request still chains, but OpenAI does not keep the new response: later
+  requests never chain onto it, and send its messages again.
+- **`store: true`** without `previousResponseId` continues from the newest
+  stored model message in the history, and sends only the leading system
+  messages and the messages after it. With no such message it sends the whole
+  history. OpenAI uses its own copy of the earlier turns, so edits to that
+  message or the ones before it, other than leading system messages, have no
+  effect. The request fails if OpenAI no longer has the response, or if it
+  belongs to another project.
 - **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent
   unchanged:
 
@@ -702,7 +709,8 @@ on both APIs. On Responses:
   as Genkit tools: a `function` entry in `tools` is refused.
 - **Use `store: true` for multi-turn image work.** A generated image is sent
   back on the next turn only from a stored response (`metadata.openai.stored`
-  on the model message); otherwise it is left out with a warning.
+  on the model message); otherwise it is left out with a warning. A request
+  that chains onto that response does not send it: OpenAI already has it.
 - **Citations** are on the text part at `metadata.openai.annotations`.
 - **Refusals** finish with `FinishReason.blocked` and the refusal text in
   `finishMessage`.
@@ -784,7 +792,8 @@ The `OpenAIChatOptions` class supports the following options:
 `presencePenalty`, `frequencyPenalty` and `seed`, and adds:
 
 - `store` (bool?) - Whether OpenAI keeps the response. Defaults to `false`, or
-  `true` with `previousResponseId`
+  `true` with `previousResponseId`. `true` also continues from the newest
+  stored response in the history
 - `previousResponseId` (String?) - Continues from a stored response
 - `reasoningSummary` (String?, 'auto'|'concise'|'detailed') - Asks for a
   summary of the model's reasoning, returned as `ReasoningPart`s
