@@ -345,7 +345,7 @@ List<Map<String, dynamic>> itemsOfModelMessage(
         );
       }
     } else if (part.isText || part.isData) {
-      final text = part.isText ? part.text! : jsonEncode(part.data);
+      final text = part.isText ? part.text! : jsonEncode(part.toJson()['data']);
       if (envelope?['type'] == 'message') {
         final entry = {
           ..._first(envelope!['content']) ?? const {},

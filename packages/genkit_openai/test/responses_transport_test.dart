@@ -18,6 +18,7 @@ import 'package:genkit_openai/src/openai_plugin.dart';
 import 'package:genkit_openai/src/provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 import 'responses_wire_client.dart';
@@ -322,12 +323,22 @@ void main() {
   });
 
   group('Responses keys with a chat meaning on chat_completions', () {
+    late List<String> warnings;
+
+    setUp(() {
+      warnings = [];
+      final sub = Logger.root.onRecord
+          .where((r) => r.level == Level.WARNING)
+          .listen((r) => warnings.add(r.message));
+      addTearDown(sub.cancel);
+    });
+
     for (final (key, value) in [
       ('store', true),
       ('strict', true),
       ('timeout', 1000),
     ]) {
-      test('$key is not sent', () async {
+      test('$key is not sent, with a warning', () async {
         final response = await run(
           model: 'gpt-5.4-nano',
           config: {'transport': 'chat_completions', key: value},
@@ -335,8 +346,27 @@ void main() {
         expect(response.text, isNotEmpty);
         expect(calls.single.path, endsWith('/chat/completions'));
         expect(calls.single.body, isNot(contains(key)));
+        expect(warnings.single, contains(key));
+      });
+
+      test('$key on responses gives no warning', () async {
+        await run(
+          model: 'gpt-5.4-nano',
+          config: {'transport': 'responses', key: value},
+        );
+        expect(calls.single.path, endsWith('/responses'));
+        expect(warnings, isEmpty);
       });
     }
+
+    test('set to null give no warning', () async {
+      await run(
+        model: 'gpt-5.4-nano',
+        config: {'store': null, 'strict': null, 'timeout': null},
+      );
+      expect(calls.single.path, endsWith('/chat/completions'));
+      expect(warnings, isEmpty);
+    });
   });
 
   test('the plugin option refuses responses for a provider without it', () {

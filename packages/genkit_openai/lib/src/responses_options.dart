@@ -316,6 +316,10 @@ const responsesOnlyConfigKeys = <String>[
   'tools',
 ];
 
+/// Responses transport config keys that a Chat Completions request ignores
+/// with a warning.
+const responsesTransportConfigKeys = <String>['store', 'strict', 'timeout'];
+
 /// Resolves the transport for one request.
 ///
 /// In order: [requestValue] (the request's `transport` config value), then

@@ -264,7 +264,13 @@ Future<ModelResponse> _stream(
             details: jsonEncode(event),
           );
         }
-        terminal = response.cast<String, dynamic>();
+        terminal = {
+          ...response.cast<String, dynamic>(),
+          // The event's name says how the response ended.
+          'status':
+              response['status'] ??
+              (event['type'] as String).substring('response.'.length),
+        };
         // The response is complete: a connection that then breaks or stays
         // open must not fail or hold up the call.
         break read;
@@ -276,10 +282,11 @@ Future<ModelResponse> _stream(
       status: StatusCode.unavailable,
     );
   }
-  if (unwrapper != null) sendText(unwrapper.flush());
-  return fromResponsesResponse(
+  final response = fromResponsesResponse(
     terminal,
     unwrapRoot: unwrapRoot,
     stored: body['store'] == true,
   );
+  if (unwrapper != null) sendText(unwrapper.flush());
+  return response;
 }

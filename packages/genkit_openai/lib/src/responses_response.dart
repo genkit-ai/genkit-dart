@@ -50,7 +50,7 @@ ModelResponse fromResponsesResponse(
   required bool unwrapRoot,
   required bool stored,
 }) {
-  final status = response['status'];
+  final status = _statusOf(response);
   if (status == 'failed') {
     final error = response['error'];
     final code = error is Map ? error['code'] : null;
@@ -107,7 +107,7 @@ ModelResponse fromResponsesResponse(
     message = unwrapMessage(message);
   }
 
-  final (finishReason, finishMessage) = _finish(response, refusals);
+  final (finishReason, finishMessage) = _finish(response, status, refusals);
   return ModelResponse(
     finishReason: finishReason,
     finishMessage: finishMessage,
@@ -117,20 +117,34 @@ ModelResponse fromResponsesResponse(
   );
 }
 
+/// The status of [response]. One without a `status` failed if it holds an
+/// error, is incomplete if it says why, and is completed otherwise.
+Object _statusOf(Map<String, dynamic> response) {
+  final Object? status = response['status'];
+  if (status != null) return status;
+  if (response['error'] != null) return 'failed';
+  if (response['incomplete_details'] != null) return 'incomplete';
+  return 'completed';
+}
+
 (FinishReason, String?) _finish(
   Map<String, dynamic> response,
+  Object status,
   List<String> refusals,
 ) {
   if (refusals.isNotEmpty) return (FinishReason.blocked, refusals.join('\n'));
   final details = response['incomplete_details'];
   final reason = details is Map ? details['reason'] : null;
-  return switch (response['status']) {
+  return switch (status) {
     _ when reason == 'max_output_tokens' => (FinishReason.length, null),
     _ when reason == 'content_filter' => (
       FinishReason.blocked,
       'Response incomplete: content_filter.',
     ),
-    'incomplete' => (FinishReason.other, 'Response incomplete: $reason.'),
+    'incomplete' => (
+      FinishReason.other,
+      'Response incomplete: ${reason ?? 'no reason given'}.',
+    ),
     'cancelled' => (FinishReason.aborted, 'Response cancelled.'),
     'completed' => (FinishReason.stop, null),
     _ => (FinishReason.unknown, null),

@@ -147,6 +147,25 @@ void main() {
       expect(response.toolRequests.single.input, {'city': 'Paris'});
     });
 
+    test('in a cut-off response with no status is not a tool request', () {
+      final response = _map(
+        responseJson(
+          incompleteDetails: {'reason': 'max_output_tokens'},
+          output: [
+            {...call, 'arguments': ''}..remove('status'),
+          ],
+        )..remove('status'),
+      );
+      expect(response.toolRequests, isEmpty);
+      expect(response.finishReason, FinishReason.length);
+    });
+
+    test('in a response with no status is a tool request', () {
+      final response = _map(responseJson(output: [call])..remove('status'));
+      expect(response.toolRequests.single.input, {'city': 'Paris'});
+      expect(response.finishReason, FinishReason.stop);
+    });
+
     for (final (name, response) in [
       (
         'in a response that did not complete',
@@ -258,6 +277,35 @@ void main() {
       );
       expect(response.finishReason, FinishReason.other);
       expect(response.finishMessage, 'Response incomplete: something_new.');
+    });
+
+    test('an incomplete response without a reason says so', () {
+      final response = _map(responseJson(status: 'incomplete'));
+      expect(response.finishReason, FinishReason.other);
+      expect(response.finishMessage, 'Response incomplete: no reason given.');
+    });
+
+    test('a response without a status is complete', () {
+      final response = _map(responseJson()..remove('status'));
+      expect(response.finishReason, FinishReason.stop);
+      expect(response.text, 'ok');
+    });
+
+    test('a response with an error and no status throws', () {
+      expect(
+        () => _map({
+          'error': {'code': 'server_error', 'message': 'Something broke.'},
+        }),
+        _throwsStatus(StatusCode.internal, contains('Something broke.')),
+      );
+    });
+
+    test('a cut-off response without a status is not complete', () {
+      final response = _map(
+        responseJson(incompleteDetails: {'reason': 'something_new'})
+          ..remove('status'),
+      );
+      expect(response.finishReason, FinishReason.other);
     });
 
     test('a cancelled response is aborted', () {
