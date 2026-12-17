@@ -14,6 +14,7 @@
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 import 'responses_wire_client.dart';
@@ -104,6 +105,122 @@ void main() {
           'output': '{"recorded":true}',
         },
       ]);
+    });
+  });
+
+  group('a tool that returns parts', () {
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const pdf = 'data:application/pdf;base64,JVBERi0=';
+
+    /// The `output` sent for a tool that returned [output] and [parts].
+    Future<Object?> sent(
+      Object? output,
+      List<Part> parts, {
+      OpenAIResponsesOptions? config,
+    }) async {
+      setUpGenkit(reply: toolThenAnswer);
+      ai.defineTool(
+        name: 'record_total',
+        description: 'Record a total',
+        fn: (input, ctx) async => .response(output, parts: parts),
+      );
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'hi',
+        toolNames: ['record_total'],
+        config: config,
+      );
+      expect(response.error, isNull);
+      final item = (calls[1].body['input'] as List).last as Map;
+      expect(item['type'], 'function_call_output');
+      expect(item['call_id'], 'call_1');
+      return item['output'];
+    }
+
+    test('sends an image and a file in the tool output', () async {
+      expect(
+        await sent(
+          {'ok': true},
+          [
+            TextPart(text: 'The chart:'),
+            MediaPart(media: Media(url: png)),
+            MediaPart(media: Media(url: pdf)),
+          ],
+        ),
+        [
+          {'type': 'input_text', 'text': '{"ok":true}'},
+          {'type': 'input_text', 'text': 'The chart:'},
+          {'type': 'input_image', 'image_url': png, 'detail': 'auto'},
+          {'type': 'input_file', 'filename': 'document.pdf', 'file_data': pdf},
+        ],
+      );
+    });
+
+    test('sends media by URL', () async {
+      expect(
+        await sent(null, [
+          MediaPart(
+            media: Media(
+              url: 'https://example.com/a.png',
+              contentType: 'image/png',
+            ),
+          ),
+          MediaPart(
+            media: Media(
+              url: 'https://example.com/a.pdf',
+              contentType: 'application/pdf',
+            ),
+          ),
+        ]),
+        [
+          {
+            'type': 'input_image',
+            'image_url': 'https://example.com/a.png',
+            'detail': 'auto',
+          },
+          {'type': 'input_file', 'file_url': 'https://example.com/a.pdf'},
+        ],
+      );
+    });
+
+    test('applies visualDetailLevel to an image', () async {
+      final output = await sent(null, [
+        MediaPart(media: Media(url: png)),
+      ], config: OpenAIResponsesOptions(visualDetailLevel: 'low'));
+      expect((output as List).single, containsPair('detail', 'low'));
+    });
+
+    test('stays a string when no part is media', () async {
+      expect(
+        await sent('done', [
+          TextPart(text: 'a'),
+          DataPart(data: {'k': 1}),
+          ResourcePart(resource: {'uri': 'file:///a.txt'}),
+        ]),
+        'done\n\na\n\n{"k":1}\n\nResource: file:///a.txt',
+      );
+    });
+
+    test('sends only the parts when there is no output', () async {
+      expect(await sent(null, [TextPart(text: 'a')]), 'a');
+    });
+
+    test('names audio and video it leaves out', () async {
+      final warnings = <String>[];
+      final sub = Logger.root.onRecord
+          .where((r) => r.level == Level.WARNING)
+          .listen((r) => warnings.add(r.message));
+      addTearDown(sub.cancel);
+      expect(
+        await sent('done', [
+          MediaPart(media: Media(url: 'data:audio/mpeg;base64,SUQz')),
+        ]),
+        'done\n\n[audio/mpeg content omitted: not supported by the model]',
+      );
+      expect(
+        warnings.single,
+        allOf(contains('record_total'), contains('audio/mpeg')),
+      );
     });
   });
 

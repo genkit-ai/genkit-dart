@@ -262,7 +262,8 @@ List<Map<String, dynamic>> _inputItems(
     case Role.tool:
       return [
         for (final part in message.content)
-          if (part.toolResponse case final response?) _toolOutput(response),
+          if (part.toolResponse case final response?)
+            _toolOutput(response, visualDetailLevel),
       ];
   }
   throw GenkitException(
@@ -296,7 +297,7 @@ bool _isPlaceholder(Part part) => switch (part.toJson()['data']) {
 
 /// One content entry of a user message.
 Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
-  if (part.isText) return {'type': 'input_text', 'text': part.text};
+  if (part.text case final text?) return _inputText(text);
   final media = part.media;
   if (media == null) {
     throw GenkitException(
@@ -306,9 +307,7 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
     );
   }
   final mimeType = GenkitConverter.mimeTypeOf(media);
-  final lowerMimeType = mimeType.toLowerCase();
-  if (lowerMimeType.startsWith('audio/') ||
-      lowerMimeType.startsWith('video/')) {
+  if (_isAudioOrVideo(mimeType)) {
     throw GenkitException(
       'The responses transport does not accept $mimeType input. Send text, '
       'images or files.',
@@ -324,7 +323,7 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
       status: StatusCode.invalidArgument,
     );
   }
-  if (lowerMimeType.startsWith('image/')) {
+  if (mimeType.toLowerCase().startsWith('image/')) {
     return {
       'type': 'input_image',
       'image_url': media.url,
@@ -341,8 +340,20 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
   return {'type': 'input_file', 'file_url': media.url};
 }
 
+/// Whether the API refuses [mimeType] as input.
+bool _isAudioOrVideo(String mimeType) {
+  final type = mimeType.toLowerCase();
+  return type.startsWith('audio/') || type.startsWith('video/');
+}
+
 /// The `function_call_output` item for a tool's [response].
-Map<String, dynamic> _toolOutput(ToolResponse response) {
+///
+/// The output is a content list only when the tool returned an image or a
+/// file. Otherwise it is a string, which every compatible host takes.
+Map<String, dynamic> _toolOutput(
+  ToolResponse response,
+  String? visualDetailLevel,
+) {
   final ref = response.ref;
   if (ref == null || ref.isEmpty) {
     throw GenkitException(
@@ -350,18 +361,57 @@ Map<String, dynamic> _toolOutput(ToolResponse response) {
       status: StatusCode.invalidArgument,
     );
   }
-  if (response.content?.isNotEmpty ?? false) {
-    _logger.warning(
-      'Tool "${response.name}" returned multipart content, but a Responses '
-      'API tool output here carries text only. Dropping '
-      '${response.content!.length} content part(s); only the structured '
-      'output is sent.',
-    );
-  }
   final output = response.output;
+  final parts = [
+    for (final part in response.content ?? const [])
+      Part.fromJson((part as Map).cast<String, dynamic>()),
+  ];
+  final content = [
+    if (output != null || parts.isEmpty)
+      _inputText(output is String ? output : jsonEncode(output)),
+    for (final part in parts)
+      _toolContent(part, visualDetailLevel, toolName: response.name),
+  ];
   return {
     'type': 'function_call_output',
     'call_id': ref,
-    'output': output is String ? output : jsonEncode(output),
+    'output': content.every((entry) => entry['type'] == 'input_text')
+        ? content.map((entry) => entry['text']).join('\n\n')
+        : content,
   };
 }
+
+/// One content entry for a [part] that the tool [toolName] returned.
+///
+/// Audio and video become a note, since the tool has already run and failing
+/// the request would lose its result.
+Map<String, dynamic> _toolContent(
+  Part part,
+  String? visualDetailLevel, {
+  required String toolName,
+}) {
+  if (part.media case final media?) {
+    final mimeType = GenkitConverter.mimeTypeOf(media);
+    if (!_isAudioOrVideo(mimeType)) {
+      return _userContent(part, visualDetailLevel);
+    }
+    _logger.warning(
+      'Leaving out $mimeType content that tool "$toolName" returned: the '
+      'responses transport does not accept it.',
+    );
+    return _inputText(
+      '[$mimeType content omitted: not supported by the model]',
+    );
+  }
+  if (part.text case final text?) return _inputText(text);
+  if (part.resource?['uri'] case final String uri) {
+    return _inputText('Resource: $uri');
+  }
+  final json = part.toJson();
+  return _inputText(jsonEncode(json['data'] ?? json));
+}
+
+Map<String, dynamic> _inputText(String text) => {
+  'type': 'input_text',
+  'text': text,
+};

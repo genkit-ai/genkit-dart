@@ -721,6 +721,10 @@ on both APIs. On Responses:
   Responses settings; a Chat Completions request ignores them with a warning.
   It refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
   with `INVALID_ARGUMENT`.
+- **Images and files from a tool** (`.response(output, parts: [...])`) go to
+  the model in the tool's output, after `output`. Text, data and resource
+  parts go as text. Audio and video are replaced by a note, with a warning.
+  On Chat Completions, only `output` is sent.
 - System messages take text only. Any other part is refused with
   `INVALID_ARGUMENT`.
 - An output item that needs an action from your code (`computer_call`,
