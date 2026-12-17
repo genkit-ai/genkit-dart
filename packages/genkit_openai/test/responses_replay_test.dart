@@ -23,7 +23,7 @@ import 'package:test/test.dart';
 import 'responses_wire_client.dart';
 
 Message _messageOf(Map<String, dynamic> response) =>
-    fromResponsesResponse(response, unwrapRoot: false).message!;
+    fromResponsesResponse(response, unwrapRoot: false, stored: true).message!;
 
 /// [message] after a JSON round trip, as a persisted history would hold it.
 Message _persisted(Message message) => Message.fromJson(
@@ -159,10 +159,13 @@ void main() {
       }
     });
 
-    test('the model message carries the response id', () {
+    test('the model message carries the response id and store value', () {
       final message = _messageOf(fixture('message_phase.json'));
       expect(message.metadata, {
-        'openai': {'responseId': fixture('message_phase.json')['id']},
+        'openai': {
+          'responseId': fixture('message_phase.json')['id'],
+          'stored': true,
+        },
       });
     });
   });

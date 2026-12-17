@@ -45,7 +45,8 @@ final class OpenAITransport {
 /// `frequencyPenalty` and `seed` are Chat Completions settings and a Responses
 /// request does not send them. `store`, `strict` and `timeout` are Responses
 /// settings and a Chat Completions request does not send them. A Chat
-/// Completions request refuses `reasoningSummary` with INVALID_ARGUMENT.
+/// Completions request refuses `previousResponseId`, `reasoningSummary` and a
+/// non-empty `tools` config key with INVALID_ARGUMENT.
 @Schema()
 abstract class $OpenAIModelOptions {
   /// Model version override (e.g., 'gpt-4o-2024-08-06')
@@ -120,8 +121,22 @@ abstract class $OpenAIModelOptions {
 
   /// Whether OpenAI keeps the response. Responses transport only.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
+  ///
+  /// With `true` and no [previousResponseId], the request continues from the
+  /// newest stored model message in the history. Only the leading system
+  /// messages and the messages after it are sent, so edits to earlier
+  /// messages have no effect. With no such message the whole history is sent.
   bool? get store;
+
+  /// Continues from a response OpenAI stored. Responses transport only.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId;
 
   /// Asks a reasoning model for a summary of its reasoning. Responses
   /// transport only.
@@ -135,6 +150,14 @@ abstract class $OpenAIModelOptions {
   /// Completions. Strict mode needs every property listed in `required` and
   /// `additionalProperties: false` on every object.
   bool? get strict;
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
+  /// transport only.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
+  List<Map<String, dynamic>>? get tools;
 
   /// Request timeout in milliseconds. Responses transport only.
   ///
@@ -202,8 +225,22 @@ abstract class $OpenAIResponsesFields {
 
   /// Whether OpenAI keeps the response.
   ///
-  /// Unset, the response is not stored.
+  /// Unset, the response is not stored, unless [previousResponseId] is set.
+  ///
+  /// With `true` and no [previousResponseId], the request continues from the
+  /// newest stored model message in the history. Only the leading system
+  /// messages and the messages after it are sent, so edits to earlier
+  /// messages have no effect. With no such message the whole history is sent.
   bool? get store;
+
+  /// Continues from a response OpenAI stored.
+  ///
+  /// When the history holds the model message with this id, the newest stored
+  /// model message after it, else that message, is the chain point, so a
+  /// tool loop continues from its newest turn. Only the messages after the
+  /// chain point are sent; the server holds the rest. Otherwise the whole
+  /// history is sent.
+  String? get previousResponseId;
 
   /// Asks a reasoning model for a summary of its reasoning.
   @StringField(enumValues: ['auto', 'concise', 'detailed'])
@@ -215,6 +252,13 @@ abstract class $OpenAIResponsesFields {
   /// Completions. Strict mode needs every property listed in `required` and
   /// `additionalProperties: false` on every object.
   bool? get strict;
+
+  /// OpenAI built-in tools, as the API's own tool objects, sent as given:
+  /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
+  ///
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
+  List<Map<String, dynamic>>? get tools;
 
   /// Request timeout in milliseconds.
   ///
@@ -238,8 +282,10 @@ final class OpenAIResponsesOptions extends OpenAIResponsesFields {
     super.reasoningEffort,
     super.verbosity,
     super.store,
+    super.previousResponseId,
     super.reasoningSummary,
     super.strict,
+    super.tools,
     super.timeout,
     String? transport,
   }) : super(transport: transport ?? OpenAITransport.responses.wireName);
@@ -264,7 +310,11 @@ final class OpenAIResponsesOptions extends OpenAIResponsesFields {
 
 /// Responses transport config keys with no Chat Completions meaning, which a
 /// Chat Completions request refuses rather than drops.
-const responsesOnlyConfigKeys = <String>['reasoningSummary'];
+const responsesOnlyConfigKeys = <String>[
+  'previousResponseId',
+  'reasoningSummary',
+  'tools',
+];
 
 /// Responses transport config keys that a Chat Completions request ignores
 /// with a warning.

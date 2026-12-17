@@ -204,7 +204,7 @@ class OpenAICompatPluginHandle {
   ///
   /// ```dart
   /// final response = await ai.generate(
-  ///   model: openAI.responsesModel('gpt-5.4-nano'),
+  ///   model: openAI.responsesModel('gpt-6-luna'),
   ///   prompt: 'Hello!',
   ///   config: OpenAIResponsesOptions(reasoningEffort: 'low'),
   /// );

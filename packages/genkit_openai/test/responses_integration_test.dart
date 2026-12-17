@@ -126,7 +126,7 @@ void main() {
       expect(response.text, isNotEmpty);
       expect(chunks.length, greaterThan(1));
       expect(response.message!.metadata, {
-        'openai': {'responseId': startsWith('resp_')},
+        'openai': {'responseId': startsWith('resp_'), 'stored': false},
       });
     });
 
@@ -281,5 +281,135 @@ void main() {
       expect(viaChat.finishReason, FinishReason.failed);
       expect(recorder.calls, hasLength(calls));
     });
+
+    test('web search, then a second turn that replays it', () async {
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt:
+            'Search the web: what is the latest stable Dart SDK version? '
+            'One short sentence.',
+        config: OpenAIResponsesOptions(
+          reasoningEffort: 'low',
+          tools: [
+            {'type': 'web_search'},
+          ],
+        ),
+      );
+      expect(first.error, isNull);
+      final searches = first.message!.content.where(
+        (p) => switch (p.custom?['openai']) {
+          {'type': 'web_search_call'} => true,
+          _ => false,
+        },
+      );
+      expect(searches, isNotEmpty);
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          ...first.messages,
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'Say that again in five words.')],
+          ),
+        ],
+        config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+      );
+      expect(second.error, isNull);
+      final replayed = (recorder.calls[1].body['input'] as List)
+          .cast<Map<String, dynamic>>()
+          .map((i) => i['type']);
+      expect(replayed, contains('web_search_call'));
+    });
+
+    test('previousResponseId threads a tool loop', () async {
+      ai.defineTool(
+        name: 'recordTotal',
+        description: 'Records a total.',
+        inputSchema: .map(.string(), .integer()),
+        fn: (input, ctx) async => .response('recorded'),
+      );
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        prompt: 'Remember the number 81.',
+        config: OpenAIResponsesOptions(store: true),
+      );
+      final firstId =
+          (first.message!.metadata!['openai'] as Map)['responseId'] as String;
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [
+          ...first.messages,
+          Message(
+            role: Role.user,
+            content: [
+              TextPart(
+                text:
+                    'Call recordTotal with {"total": <the number>}, then say done.',
+              ),
+            ],
+          ),
+        ],
+        toolNames: ['recordTotal'],
+        config: OpenAIResponsesOptions(previousResponseId: firstId),
+      );
+      expect(second.error, isNull);
+      final [_, turn1, turn2] = recorder.calls;
+      expect(turn1.body['store'], isTrue);
+      expect(turn1.body['previous_response_id'], firstId);
+      expect(turn2.body['previous_response_id'], isNot(firstId));
+      expect(
+        (turn2.body['input'] as List).map((i) => (i as Map)['type']).toSet(),
+        {'function_call_output'},
+      );
+    });
+
+    final expensive = Platform.environment['OPENAI_EXPENSIVE_TESTS'] == null
+        ? 'Set OPENAI_EXPENSIVE_TESTS to run'
+        : null;
+
+    Future<List<Map<String, dynamic>>> imageThenSecondTurn({
+      bool? store,
+    }) async {
+      final first = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-mini'),
+        prompt: 'Draw a small red square.',
+        config: OpenAIResponsesOptions(
+          store: store,
+          tools: [
+            {'type': 'image_generation', 'size': '1024x1024'},
+          ],
+        ),
+      );
+      expect(first.media, isNotNull);
+      final second = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-mini'),
+        messages: [
+          ...first.messages,
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'What colour was it?')],
+          ),
+        ],
+      );
+      expect(second.error, isNull);
+      return (recorder.calls[1].body['input'] as List)
+          .cast<Map<String, dynamic>>();
+    }
+
+    test('an unstored image is not sent on the second turn', () async {
+      final input = await imageThenSecondTurn();
+      expect(
+        input.map((i) => i['type']),
+        isNot(contains('image_generation_call')),
+      );
+    }, skip: expensive);
+
+    test('a stored image is sent on the second turn with its id', () async {
+      final input = await imageThenSecondTurn(store: true);
+      final image = input.singleWhere(
+        (i) => i['type'] == 'image_generation_call',
+      );
+      expect(image['id'], isA<String>());
+    }, skip: expensive);
   }, skip: skip);
 }
