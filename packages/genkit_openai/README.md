@@ -654,7 +654,7 @@ await ai.generate(model: openAI.model('gpt-5.5-pro'), prompt: 'Hello');
 
 // Any model, pinned to the Responses API.
 await ai.generate(
-  model: openAI.responsesModel('gpt-5.4-nano'),
+  model: openAI.responsesModel('gpt-6-luna'),
   prompt: 'Hello',
   config: OpenAIResponsesOptions(
     reasoningEffort: 'low',

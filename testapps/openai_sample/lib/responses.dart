@@ -19,7 +19,7 @@ import 'package:genkit_openai/genkit_openai.dart';
 
 /// Defines a flow that asks a model only the Responses API serves.
 ///
-/// `gpt-5.3-codex` goes to the Responses API by default, so a plain
+/// `gpt-5.5-pro` goes to the Responses API by default, so a plain
 /// `openAI.model()` reference works.
 Flow<String, String, void, void> defineResponsesOnlyModelFlow(Genkit ai) {
   return ai.defineFlow(
@@ -30,7 +30,7 @@ Flow<String, String, void, void> defineResponsesOnlyModelFlow(Genkit ai) {
     outputSchema: .string(),
     fn: (prompt, _) async {
       final response = await ai.generate(
-        model: openAI.model('gpt-5.3-codex'),
+        model: openAI.model('gpt-5.5-pro'),
         prompt: prompt,
       );
       return response.text;
@@ -52,7 +52,7 @@ Flow<String, String, void, void> defineWebSearchFlow(Genkit ai) {
     outputSchema: .string(),
     fn: (question, _) async {
       final response = await ai.generate(
-        model: openAI.responsesModel('gpt-5.4-nano'),
+        model: openAI.responsesModel('gpt-6-luna'),
         prompt: question,
         config: OpenAIResponsesOptions(
           reasoningEffort: 'low',
