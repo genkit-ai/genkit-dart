@@ -737,6 +737,7 @@ class OpenAIPlugin extends GenkitPlugin {
         }
         if (provider.supportsResponses) {
           _refuseResponsesOnlyKeys(modelRequest.config);
+          _warnResponsesKeys(modelRequest.config);
         }
         // Levels first, model second. `gpt-4o` with `'extreme'` has two
         // things wrong with it, and the level is the one the caller can fix
@@ -879,6 +880,20 @@ class OpenAIPlugin extends GenkitPlugin {
       '${keys.join(', ')} ${keys.length == 1 ? 'needs' : 'need'} the '
       'responses transport; this request uses chat_completions.',
       status: StatusCode.invalidArgument,
+    );
+  }
+
+  /// Warns about config keys that a Chat Completions request does not send.
+  void _warnResponsesKeys(Map<String, dynamic>? config) {
+    final keys = [
+      for (final key in responsesTransportConfigKeys)
+        if (config?[key] != null) key,
+    ];
+    if (keys.isEmpty) return;
+    _logger.warning(
+      'Ignoring ${keys.join(', ')}: only the responses transport uses '
+      '${keys.length == 1 ? 'it' : 'them'}, and this request uses '
+      'chat_completions.',
     );
   }
 
