@@ -20,14 +20,12 @@ import 'package:http/http.dart' as http;
 /// its way back.
 ///
 /// The last resort, and used for one thing: a field the request or response
-/// types cannot express. `ChatCompletionCreateRequest.toJson()` is a closed
-/// literal with no extras map, and `OpenAIClient` accepts no custom
-/// interceptors, so a host that reads a shape `openai_dart` does not model —
-/// DeepSeek takes a `thinking` object beside the `reasoning_effort` every host
-/// reads, to say which mode the effort applies to — can only be served after
-/// the SDK has encoded the body. Likewise a reply the SDK cannot parse —
-/// Mistral's `content` as an array of chunks — has to be rewritten before the
-/// SDK decodes it.
+/// types cannot express. The SDK's `extraBody` can add or replace a top-level
+/// field but not remove one, and Mistral answers a field it does not define
+/// with a 422, so a host that reads a shape `openai_dart` does not model is
+/// served after the SDK has encoded the body. Likewise a reply the SDK cannot
+/// parse - Mistral's `content` as an array of chunks - has to be rewritten
+/// before the SDK decodes it.
 ///
 /// Both the buffered and the streaming chat calls build an `http.Request` and
 /// send it through this client, so one decorator covers both. The embeddings
