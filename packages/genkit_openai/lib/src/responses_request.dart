@@ -47,7 +47,7 @@ final _logger = Logger('genkit_openai');
   final messages = request.messages;
   final leadingSystem = messages.takeWhile((m) => m.role == Role.system);
   final instructions = leadingSystem
-      .map((m) => m.text)
+      .map(_systemText)
       .where((text) => text.isNotEmpty)
       .join('\n\n');
 
@@ -130,7 +130,7 @@ List<Map<String, dynamic>> _inputItems(
 ) {
   switch (message.role) {
     case Role.system:
-      final text = message.text;
+      final text = _systemText(message);
       return [
         if (text.isNotEmpty) {'role': 'developer', 'content': text},
       ];
@@ -140,7 +140,7 @@ List<Map<String, dynamic>> _inputItems(
           'role': 'user',
           'content': [
             for (final part in message.content)
-              _userContent(part, visualDetailLevel),
+              if (!_isPlaceholder(part)) _userContent(part, visualDetailLevel),
           ],
         },
       ];
@@ -154,6 +154,29 @@ List<Map<String, dynamic>> _inputItems(
     status: StatusCode.invalidArgument,
   );
 }
+
+/// The text of a system [message].
+///
+/// Throws INVALID_ARGUMENT for any other part: the API takes system input as
+/// text only.
+String _systemText(Message message) {
+  for (final part in message.content) {
+    if (part.isText || _isPlaceholder(part)) continue;
+    throw GenkitException(
+      'System messages may only contain text on the responses transport; got '
+      'a part with ${part.toJson().keys.join(', ')}.',
+      status: StatusCode.invalidArgument,
+    );
+  }
+  return message.text;
+}
+
+/// Whether [part] is what Genkit leaves in a rendered prompt for a
+/// `{{section}}` helper. It holds nothing to send.
+bool _isPlaceholder(Part part) => switch (part.toJson()['data']) {
+  {'pending': true} => true,
+  _ => false,
+};
 
 /// One content entry of a user message.
 Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
@@ -218,7 +241,10 @@ List<Map<String, dynamic>> _modelItems(Message message) {
         'cannot send media as assistant input.',
       );
     } else if (part.isData && !part.isCustom && !part.isReasoning) {
-      content.add({'type': 'output_text', 'text': jsonEncode(part.data)});
+      content.add({
+        'type': 'output_text',
+        'text': jsonEncode(part.toJson()['data']),
+      });
     }
   }
   return [
