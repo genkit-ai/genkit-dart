@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -420,6 +421,121 @@ void main() {
     );
     expect(bodies.single['stream'], isTrue);
     expect(result.text, 'ok');
+  });
+
+  group('over a socket, a terminal event ends the call', () {
+    late HttpServer server;
+    late http.Client httpClient;
+    late Genkit ai;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      httpClient = http.Client();
+      addTearDown(httpClient.close);
+      ai = Genkit(
+        isDevEnv: false,
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            baseUrl: 'http://${server.address.address}:${server.port}/v1',
+            httpClient: httpClient,
+          ),
+        ],
+      );
+      addTearDown(ai.shutdown);
+    });
+
+    /// Answers the next POST with [events] in one chunk of a chunked body
+    /// that never ends, and returns its socket.
+    Future<Socket> answer(List<Map<String, dynamic>> events) async {
+      final request = await server.firstWhere((r) => r.method == 'POST');
+      await request.drain<void>();
+      request.response.headers
+        ..contentType = ContentType('text', 'event-stream')
+        ..chunkedTransferEncoding = true;
+      final socket = await request.response.detachSocket();
+      final body = utf8.encode(_sse(events));
+      socket
+        ..write('${body.length.toRadixString(16)}\r\n')
+        ..add(body)
+        ..write('\r\n');
+      await socket.flush();
+      return socket;
+    }
+
+    Future<GenerateResult<Object?>> generate() => ai.generate(
+      model: openAI.responsesModel('gpt-5.4-nano'),
+      prompt: 'hi',
+      onChunk: (_) {},
+    );
+
+    final terminals = {
+      'response.completed': (
+        responseJson(output: [messageItem('Paris')]),
+        isA<GenerateResult<Object?>>().having((r) => r.text, 'text', 'Paris'),
+      ),
+      'response.incomplete': (
+        responseJson(
+          status: 'incomplete',
+          incompleteDetails: {'reason': 'max_output_tokens'},
+        ),
+        isA<GenerateResult<Object?>>().having(
+          (r) => r.finishReason,
+          'finishReason',
+          FinishReason.length,
+        ),
+      ),
+      'response.failed': (
+        responseJson(
+          status: 'failed',
+          output: [],
+          error: {'code': 'server_error', 'message': 'Broke.'},
+        ),
+        failedWith(StatusCode.internal, contains('Broke.')),
+      ),
+      'response.cancelled': (
+        responseJson(status: 'cancelled', output: []),
+        isA<GenerateResult<Object?>>().having(
+          (r) => r.finishReason,
+          'finishReason',
+          FinishReason.aborted,
+        ),
+      ),
+    };
+
+    for (final MapEntry(key: type, value: (response, matcher))
+        in terminals.entries) {
+      test('$type, when the connection stays open', () async {
+        final result = generate();
+        final socket = await answer([
+          {'type': type, 'response': response},
+        ]);
+        addTearDown(socket.destroy);
+        expect(await result, matcher);
+        // Ends only when the client closes its side.
+        await socket.drain<void>().catchError((Object _) {});
+      }, timeout: const Timeout(Duration(seconds: 10)));
+
+      test('$type, when the connection breaks', () async {
+        final result = generate();
+        final socket = await answer([
+          {'type': type, 'response': response},
+        ]);
+        socket.destroy();
+        expect(await result, matcher);
+      });
+    }
+
+    test('a connection that breaks before one fails the call', () async {
+      final result = generate();
+      final socket = await answer([_textDelta('Par')]);
+      socket.destroy();
+      expect(
+        await result,
+        failedWith(StatusCode.internal, contains('Connection closed')),
+      );
+    });
   });
 
   group('SSE decoding', () {
