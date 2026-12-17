@@ -21,9 +21,9 @@ import 'package:http/http.dart' as http;
 
 /// Raw JSON client for OpenAI's `POST /responses`.
 ///
-/// Raw rather than `openai_dart`'s typed client: its response models reject
-/// output item types they do not know and drop fields they do not declare,
-/// and replaying a response needs every item and field exactly as sent.
+/// Replaying a response needs its output items as the API sent them,
+/// including types and fields the `openai_dart` 11 models do not keep, so
+/// this reads and writes raw JSON.
 final class ResponsesClient {
   /// Creates a client that posts to `endpoint` through `httpClient`.
   ///
