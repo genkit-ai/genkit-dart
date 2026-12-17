@@ -546,6 +546,58 @@ void main() {
       return calls.single.body;
     }
 
+    /// The role of each message in [body]'s input, or the type of an item
+    /// without a role.
+    List<Object?> inputKinds(Map<String, dynamic> body) => [
+      for (final item in (body['input'] as List).cast<Map>())
+        item['role'] ?? item['type'],
+    ];
+
+    /// A Genkit whose model calls `lookup` on its first turn, and answers `ok`
+    /// after that. Response ids count up from `resp_turn_1`.
+    Genkit toolLoopAi() {
+      var turn = 0;
+      final ai = Genkit(
+        isDevEnv: false,
+        plugins: [
+          openAI(
+            apiKey: 'test-key',
+            httpClient: responsesWire(
+              calls,
+              reply: (body) {
+                turn++;
+                return {
+                  ...responseJson(
+                    id: 'resp_turn_$turn',
+                    output: turn == 1
+                        ? [
+                            {
+                              'id': 'fc_1',
+                              'type': 'function_call',
+                              'status': 'completed',
+                              'call_id': 'call_1',
+                              'name': 'lookup',
+                              'arguments': '{}',
+                            },
+                          ]
+                        : null,
+                  ),
+                  'previous_response_id': body['previous_response_id'],
+                };
+              },
+            ),
+          ),
+        ],
+      );
+      addTearDown(ai.shutdown);
+      ai.defineTool(
+        name: 'lookup',
+        description: 'Looks up a thing',
+        fn: (input, ctx) async => .response('found'),
+      );
+      return ai;
+    }
+
     test('with no model message, sends everything and the config id', () async {
       final body = await bodyFor([
         Message(
@@ -686,47 +738,7 @@ void main() {
     });
 
     test('a prompt-only tool loop chains onto each new response', () async {
-      calls = [];
-      var turn = 0;
-      final ai = Genkit(
-        isDevEnv: false,
-        plugins: [
-          openAI(
-            apiKey: 'test-key',
-            httpClient: responsesWire(
-              calls,
-              reply: (body) {
-                turn++;
-                return {
-                  ...responseJson(
-                    id: 'resp_$turn',
-                    output: turn == 1
-                        ? [
-                            {
-                              'id': 'fc_1',
-                              'type': 'function_call',
-                              'status': 'completed',
-                              'call_id': 'call_1',
-                              'name': 'lookup',
-                              'arguments': '{}',
-                            },
-                          ]
-                        : null,
-                  ),
-                  'previous_response_id': body['previous_response_id'],
-                };
-              },
-            ),
-          ),
-        ],
-      );
-      addTearDown(ai.shutdown);
-      ai.defineTool(
-        name: 'lookup',
-        description: 'Looks up a thing',
-        fn: (input, ctx) async => .response('found'),
-      );
-      final response = await ai.generate(
+      final response = await toolLoopAi().generate(
         model: openAI.responsesModel('gpt-5.4-nano'),
         prompt: 'hi',
         toolNames: ['lookup'],
@@ -734,13 +746,13 @@ void main() {
       );
       expect(response.text, 'ok');
       expect(response.message!.metadata?['openai'], {
-        'responseId': 'resp_2',
-        'previousResponseId': 'resp_1',
+        'responseId': 'resp_turn_2',
+        'previousResponseId': 'resp_turn_1',
         'stored': true,
       });
       expect(calls.map((c) => c.body['previous_response_id']), [
         'resp_config',
-        'resp_1',
+        'resp_turn_1',
       ]);
       expect((calls[1].body['input'] as List).map((i) => (i as Map)['type']), [
         'function_call_output',
@@ -751,20 +763,74 @@ void main() {
       expect((await bodyFor([user('hi')], store: true))['store'], isTrue);
     });
 
-    test('store: false is refused', () async {
-      final response = await ai.generate(
+    test('store: false chains onto the config id, unstored', () async {
+      final body = await bodyFor([user('hi')], store: false);
+      expect(body['previous_response_id'], 'resp_config');
+      expect(body['store'], isFalse);
+      expect(body['input'], hasLength(1));
+    });
+
+    test(
+      'no turn chains onto a store: false response, and each resends it',
+      () async {
+        final ai = toolLoopAi();
+        final unstored = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          messages: [
+            user('one'),
+            model('a', responseId: 'resp_1'),
+            user('two'),
+          ],
+          toolNames: ['lookup'],
+          config: OpenAIResponsesOptions(
+            previousResponseId: 'resp_1',
+            store: false,
+          ),
+        );
+        await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          messages: [...unstored.messages, user('three')],
+          config: OpenAIResponsesOptions(previousResponseId: 'resp_1'),
+        );
+        expect(calls.map((c) => c.body['previous_response_id']), [
+          'resp_1',
+          'resp_1',
+          'resp_1',
+        ]);
+        expect(calls.map((c) => c.body['store']), [false, false, true]);
+        expect(calls.map((c) => inputKinds(c.body)), [
+          ['user'],
+          ['user', 'function_call', 'function_call_output'],
+          [
+            'user',
+            'function_call',
+            'function_call_output',
+            'assistant',
+            'user',
+          ],
+        ]);
+      },
+    );
+
+    test('a prompt-only store: false tool loop resends every turn', () async {
+      await toolLoopAi().generate(
         model: openAI.responsesModel('gpt-5.4-nano'),
         prompt: 'hi',
+        toolNames: ['lookup'],
         config: OpenAIResponsesOptions(
           previousResponseId: 'resp_config',
           store: false,
         ),
       );
-      expect(
-        response,
-        failedWith(StatusCode.invalidArgument, contains('store: false')),
-      );
-      expect(calls, isEmpty);
+      expect(calls.map((c) => c.body['previous_response_id']), [
+        'resp_config',
+        'resp_config',
+      ]);
+      expect(inputKinds(calls.last.body), [
+        'user',
+        'function_call',
+        'function_call_output',
+      ]);
     });
 
     test('an empty id is unset', () async {

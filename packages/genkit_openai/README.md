@@ -686,9 +686,9 @@ on both APIs. On Responses:
   point are sent. When it holds only model messages chained onto that id, as
   a tool loop from a prompt does, the chain point is the newest stored one.
   Otherwise the request chains onto `previousResponseId` and sends the whole
-  history. `previousResponseId` with `store: false` fails with
-  `INVALID_ARGUMENT`: the next turn would chain to a response that was not
-  stored.
+  history. With `store: false` the request still chains, but OpenAI does not
+  keep the new response: later requests never chain onto it, and send its
+  messages again.
 - **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent
   unchanged:
 

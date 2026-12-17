@@ -65,13 +65,6 @@ OpenAIModelOptions parseResponsesOptions(Map<String, dynamic>? config) {
       status: StatusCode.invalidArgument,
     );
   }
-  if ((options.previousResponseId?.isNotEmpty ?? false) &&
-      options.store == false) {
-    throw GenkitException(
-      'previousResponseId needs stored responses; remove store: false.',
-      status: StatusCode.invalidArgument,
-    );
-  }
   return options;
 }
 
