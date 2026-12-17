@@ -375,14 +375,16 @@ base class OpenAIModelOptions {
 
   /// Request timeout in milliseconds. Responses transport only.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   int? get timeout {
     return (_json['timeout'] as num?)?.toInt();
   }
 
   /// Request timeout in milliseconds. Responses transport only.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   set timeout(int? value) {
     if (value == null) {
       _json.remove('timeout');
@@ -751,14 +753,16 @@ base class OpenAIResponsesFields {
 
   /// Request timeout in milliseconds.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   int? get timeout {
     return (_json['timeout'] as num?)?.toInt();
   }
 
   /// Request timeout in milliseconds.
   ///
-  /// Unset, ten minutes.
+  /// Unset, ten minutes. For a streamed request it bounds the wait for the
+  /// response to start.
   set timeout(int? value) {
     if (value == null) {
       _json.remove('timeout');

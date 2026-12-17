@@ -108,8 +108,7 @@ void main() {
     test(
       'tools reach the wire even when model metadata says tools unsupported',
       () async {
-        // gpt-6-astra advertises tools: false, as Chat Completions takes
-        // its tools only on the Responses API. The request builder must not
+        // gpt-5-search-api advertises tools: false. The request builder must not
         // gate on that metadata: passing tools through unconditionally is
         // what keeps misdeclared models loud instead of silently degraded
         // (bug #357's second layer).
@@ -125,10 +124,10 @@ void main() {
           fn: (input, ctx) async => .response({'temperature': 72}),
         );
 
-        expect(supportsTools('gpt-6-astra'), isFalse);
+        expect(supportsTools('gpt-5-search-api'), isFalse);
 
         await ai.generate(
-          model: openAI.model('gpt-6-astra'),
+          model: openAI.model('gpt-5-search-api'),
           prompt: 'What is the weather in Boston?',
           toolNames: ['getWeather'],
         );

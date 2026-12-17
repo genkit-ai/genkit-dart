@@ -737,6 +737,7 @@ class OpenAIPlugin extends GenkitPlugin {
         }
         if (provider.supportsResponses) {
           _refuseResponsesOnlyKeys(modelRequest.config);
+          _refuseChatTools(wireModel, modelRequest);
           _warnResponsesKeys(modelRequest.config);
         }
         // Levels first, model second. `gpt-4o` with `'extreme'` has two
@@ -883,6 +884,19 @@ class OpenAIPlugin extends GenkitPlugin {
     );
   }
 
+  /// Rejects Genkit tools for a curated model that takes them only on the
+  /// Responses API, naming the way to get them.
+  void _refuseChatTools(String wireModel, ModelRequest request) {
+    if (!_responsesHost || (request.tools?.isEmpty ?? true)) return;
+    if (customModels.any((m) => m.name == wireModel)) return;
+    if (!chatToolsUnsupportedModels.contains(wireModel.toLowerCase())) return;
+    throw GenkitException(
+      '$wireModel does not take tools on the chat_completions transport. Use '
+      "openAI.responsesModel('$wireModel') or set transport: 'responses'.",
+      status: StatusCode.invalidArgument,
+    );
+  }
+
   /// Warns about config keys that a Chat Completions request does not send.
   void _warnResponsesKeys(Map<String, dynamic>? config) {
     final keys = [
@@ -927,6 +941,7 @@ class OpenAIPlugin extends GenkitPlugin {
         options: options,
         wireModel: wireModel,
         objectSchemaRoot: provider.objectSchemaRoot,
+        ownHost: _responsesHost,
         ctx: ctx,
       );
     } catch (e, stackTrace) {

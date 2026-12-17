@@ -73,18 +73,6 @@ const multimodalNoToolsSupports = <String, dynamic>{
   'output': ['text'],
 };
 
-/// [multimodalSupports] without function calling, for models that serve Chat
-/// Completions but take tools only on the Responses API.
-///
-/// Unlike [multimodalNoToolsSupports], these keep structured outputs.
-const multimodalNoChatToolsSupports = <String, dynamic>{
-  ..._chatCore,
-  'tools': false,
-  'media': true,
-  'output': ['text', 'json'],
-  'constrained': true,
-};
-
 /// Models only the Responses API serves. Same capabilities as
 /// [multimodalSupports]: a system message goes to `instructions`.
 const responsesSupports = <String, dynamic>{
@@ -164,11 +152,11 @@ enum OpenAIModelStage {
 enum KnownOpenAIModel {
   // GPT-6. Chat Completions serves all five, but takes tools only on sol,
   // luna and 6.1-terra, and only with `reasoning_effort: none`; astra and
-  // 6.1-sol take none. No dated snapshots yet.
+  // 6.1-sol take tools only on the Responses API. No dated snapshots yet.
   gpt61Sol(
     'gpt-6.1-sol',
     'OpenAI GPT-6.1 Sol',
-    multimodalNoChatToolsSupports,
+    multimodalSupports,
     reasons: true,
   ),
   gpt61Terra(
@@ -180,7 +168,7 @@ enum KnownOpenAIModel {
   gpt6Astra(
     'gpt-6-astra',
     'OpenAI GPT-6 Astra',
-    multimodalNoChatToolsSupports,
+    multimodalSupports,
     reasons: true,
   ),
   gpt6Sol('gpt-6-sol', 'OpenAI GPT-6 Sol', multimodalSupports, reasons: true),

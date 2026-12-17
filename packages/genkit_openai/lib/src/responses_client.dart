@@ -19,6 +19,8 @@ import 'package:genkit/plugin.dart';
 import 'package:http/http.dart' as http;
 import 'package:openai_dart/openai_dart.dart' as sdk;
 
+import 'responses_response.dart';
+
 /// Raw JSON client for OpenAI's `POST /responses`.
 ///
 /// Uses the SDK's lower-level methods for auth, sending and retries, not its
@@ -86,6 +88,59 @@ final class ResponsesClient {
       throw _apiException(response.statusCode, text);
     }
     return _decodeObject(text);
+  }
+
+  /// Sends [body] with `stream: true` and yields each decoded server-sent
+  /// event.
+  ///
+  /// Not retried. The timeout bounds the wait for the response to start.
+  /// Throws for an error status and for an `error` event.
+  Stream<Map<String, dynamic>> stream(Map<String, dynamic> body) async* {
+    final abort = Completer<void>();
+    // Not `streamSseEvents`: it does not tell when the response starts, so the
+    // timeout would end a stream whose first event is slow.
+    final response = await _startStream(body, abort.future).timeout(
+      _timeout,
+      onTimeout: () {
+        abort.complete();
+        throw _timeoutException();
+      },
+    );
+    await for (final event in const sdk.SseParser().parseRaw(response.stream)) {
+      if (event.isDone) break;
+      final decoded = _decodeObject(event.data);
+      if (decoded['type'] == 'error') {
+        final error = decoded['error'];
+        final message = error is Map ? error['message'] : decoded['message'];
+        final code = error is Map ? error['code'] : decoded['code'];
+        throw GenkitException(
+          'OpenAI API error: ${message ?? 'the stream failed'}',
+          status: responsesFailureStatus(code),
+          details: event.data,
+        );
+      }
+      yield decoded;
+    }
+  }
+
+  /// Sends [body] with `stream: true` and returns the response once its
+  /// headers arrive, or throws once the body of an error status has.
+  Future<http.StreamedResponse> _startStream(
+    Map<String, dynamic> body,
+    Future<void> abortTrigger,
+  ) async {
+    final response = await _client.responses.sendStreamRequest(
+      endpoint: '/responses',
+      body: {...body, 'stream': true},
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    throw _apiException(
+      response.statusCode,
+      _text(await http.Response.fromStream(response)),
+    );
   }
 
   /// The body of [response] as UTF-8, which `Response.body` assumes only when
