@@ -35,6 +35,7 @@ final _logger = Logger('genkit_openai');
   required OpenAIModelOptions options,
   required bool objectSchemaRoot,
 }) {
+  _warnChatOnlyOptions(options);
   final output = request.output;
   final unwrapRoot = chat.needsRootWrapper(
     format: output?.format,
@@ -78,6 +79,21 @@ final _logger = Logger('genkit_openai');
       if (text.isNotEmpty) 'text': text,
     },
     unwrapRoot: unwrapRoot,
+  );
+}
+
+/// Warns about the options in [options] that only Chat Completions takes.
+void _warnChatOnlyOptions(OpenAIModelOptions options) {
+  final keys = [
+    if (options.stop != null) 'stop',
+    if (options.presencePenalty != null) 'presencePenalty',
+    if (options.frequencyPenalty != null) 'frequencyPenalty',
+    if (options.seed != null) 'seed',
+  ];
+  if (keys.isEmpty) return;
+  _logger.warning(
+    'Dropping ${keys.join(', ')} from the request: the Responses API has no '
+    'such setting.',
   );
 }
 
