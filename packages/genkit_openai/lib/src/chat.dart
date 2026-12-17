@@ -39,18 +39,18 @@ abstract class $OpenAIChatOptions {
   /// Maximum tokens to generate
   int? get maxTokens;
 
-  /// Stop sequences
+  /// Stop sequences. Ignored on the `responses` transport.
   List<String>? get stop;
 
-  /// Presence penalty (-2.0 - 2.0)
+  /// Presence penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   @DoubleField(minimum: -2.0, maximum: 2.0)
   double? get presencePenalty;
 
-  /// Frequency penalty (-2.0 - 2.0)
+  /// Frequency penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   @DoubleField(minimum: -2.0, maximum: 2.0)
   double? get frequencyPenalty;
 
-  /// Seed for deterministic sampling
+  /// Seed for deterministic sampling. Ignored on the `responses` transport.
   int? get seed;
 
   /// User identifier for abuse detection
@@ -86,6 +86,14 @@ abstract class $OpenAIChatOptions {
   /// shortens or lengthens the reply, not the thinking behind it.
   @StringField(enumValues: ['low', 'medium', 'high'])
   String? get verbosity;
+
+  /// Which API serves the request: `chat_completions` or `responses`.
+  ///
+  /// Unset, the plugin's `transport` option decides, then the model: on
+  /// OpenAI's own host a model only the Responses API serves defaults to
+  /// `responses`. Only the `openAI()` plugin serves `responses`.
+  @StringField(enumValues: ['chat_completions', 'responses'])
+  String? get transport;
 }
 
 /// Alias for [OpenAIChatOptions].

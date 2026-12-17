@@ -20,6 +20,7 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:openai_dart/openai_dart.dart' as sdk;
+import 'package:schemantic/schemantic.dart';
 
 import '../genkit_openai.dart';
 import 'chat.dart' as chat;
@@ -30,6 +31,10 @@ import 'embed.dart' as embed;
 // the public surface.
 import 'known_embedders.dart' show compatEmbedderInfo, embedderInfoFor;
 import 'provider.dart';
+import 'responses_client.dart';
+import 'responses_model.dart';
+import 'responses_models.dart';
+import 'responses_options.dart';
 import 'schema_root.dart';
 import 'speech.dart' as speech;
 import 'transcription.dart' as transcription;
@@ -106,9 +111,19 @@ class OpenAIPlugin extends GenkitPlugin {
   /// request fields hosts spell differently. See [OpenAIProvider].
   final OpenAIProvider provider;
 
+  /// The transport for a chat model request whose config names none, or null
+  /// to let the model decide. See [resolveTransport].
+  final OpenAITransport? _defaultTransport;
+
+  /// Whether the curated Responses data applies: the provider serves the
+  /// Responses API and [baseUrl] dials OpenAI. See [isOpenAIHost].
+  final bool _responsesHost;
+
   /// Creates an [OpenAIPlugin].
   ///
-  /// Provide either [apiKey] or [apiKeyProvider], but not both.
+  /// Provide either [apiKey] or [apiKeyProvider], but not both. `transport`
+  /// is the default for every chat model request that does not set its own;
+  /// `responses` needs a [provider] that serves the Responses API.
   OpenAIPlugin({
     String? name,
     this.apiKey,
@@ -119,10 +134,16 @@ class OpenAIPlugin extends GenkitPlugin {
     this.httpClient,
     this.configVar = getConfigVar,
     OpenAIProvider? provider,
+    OpenAITransport? transport,
   }) : provider = provider ?? openAIProvider,
+       _defaultTransport = transport,
        _pluginName = name ?? (provider ?? openAIProvider).defaultNamespace,
        baseUrl = baseUrl ?? (provider ?? openAIProvider).defaultBaseUrl,
-       _ownHost = _isOwnHost(baseUrl, provider ?? openAIProvider) {
+       _ownHost = _isOwnHost(baseUrl, provider ?? openAIProvider),
+       _responsesHost =
+           (provider ?? openAIProvider).supportsResponses &&
+           (baseUrl == null ||
+               isOpenAIHost(Uri.tryParse(baseUrl)?.host ?? '')) {
     final name = _pluginName;
     if (name.isEmpty || name.contains('/')) {
       throw GenkitException(
@@ -135,6 +156,10 @@ class OpenAIPlugin extends GenkitPlugin {
         'Provide either apiKey or apiKeyProvider, not both.',
         status: StatusCode.invalidArgument,
       );
+    }
+    if (transport == OpenAITransport.responses &&
+        !this.provider.supportsResponses) {
+      throw _noResponsesApi();
     }
   }
 
@@ -177,8 +202,7 @@ class OpenAIPlugin extends GenkitPlugin {
   ///
   /// Each entry's raw JSON is kept alongside its id when the provider reads
   /// more of the listing than the id - see [OpenAIProvider.chatFromListing].
-  /// The SDK's `Model` keeps only OpenAI's fields, so the raw body is read off
-  /// the wire on its way to the SDK.
+  /// The raw body is read off the wire on its way to the SDK.
   Future<List<({String id, Map<String, dynamic>? listing})>>
   _fetchAvailableModels(_ResolvedClientConfig resolvedConfig) async {
     final capture = provider.chatFromListing == null
@@ -324,6 +348,13 @@ class OpenAIPlugin extends GenkitPlugin {
             }
             continue;
           }
+          // Ahead of the name rules, which call codex models code and hide
+          // the `-pro` tiers: the plugin routes these to the Responses API.
+          if (_responsesHost &&
+              matchesCuratedModel(responsesOnlyModels, modelId)) {
+            discovered.add(modelId);
+            continue;
+          }
           if (speech.isSpeechModel(modelId)) {
             discoveredSpeech.add(modelId);
             continue;
@@ -440,7 +471,7 @@ class OpenAIPlugin extends GenkitPlugin {
         modelMetadata(
           '$_pluginName/$id',
           info: infoOverrides[id] ?? _listedInfo[id] ?? _infoFor(id),
-          customOptions: chat.chatModelOptionsSchema(),
+          customOptions: _chatModelOptionsSchema,
         ),
       for (final id in speechIds) _speechModelMetadata(id, infoOverrides[id]),
       for (final id in transcriptionIds)
@@ -674,12 +705,19 @@ class OpenAIPlugin extends GenkitPlugin {
     );
   }
 
+  /// The options schema of a chat model: both transports' options when the
+  /// provider serves the Responses API, else the Chat Completions ones.
+  SchemanticType<Object> get _chatModelOptionsSchema =>
+      provider.supportsResponses
+      ? OpenAIModelOptions.$schema
+      : chat.chatModelOptionsSchema();
+
   Model _createModel(String modelName, ModelInfo? info) {
     final modelInfo = info ?? _listedInfo[modelName] ?? _infoFor(modelName);
 
     return Model(
       name: '$_pluginName/$modelName',
-      customOptions: chat.chatModelOptionsSchema(),
+      customOptions: _chatModelOptionsSchema,
       metadata: {'model': modelInfo.toJson()},
       fn: (modelRequest, ctx) async {
         final options = chat.parseChatModelOptions(modelRequest.config);
@@ -687,6 +725,20 @@ class OpenAIPlugin extends GenkitPlugin {
         // [modelName] - is the model that will answer, and the model the
         // catalog has to be asked about.
         final wireModel = options.version ?? modelName;
+        final api = resolveTransport(
+          requestValue: modelRequest.config?['transport'],
+          pluginDefault: _defaultTransport,
+          wireModel: wireModel,
+          curatedDefault: _responsesHost,
+        );
+        if (api == OpenAITransport.responses) {
+          if (!provider.supportsResponses) throw _noResponsesApi();
+          return _generateResponses(modelName, modelRequest, ctx);
+        }
+        if (provider.supportsResponses) {
+          _refuseResponsesOnlyKeys(modelRequest.config);
+          _warnResponsesKeys(modelRequest.config);
+        }
         // Levels first, model second. `gpt-4o` with `'extreme'` has two
         // things wrong with it, and the level is the one the caller can fix
         // without knowing the catalog - so it is the one to name. Which levels
@@ -809,6 +861,79 @@ class OpenAIPlugin extends GenkitPlugin {
         }
       },
     );
+  }
+
+  GenkitException _noResponsesApi() => GenkitException(
+    '$_pluginName does not support the Responses API.',
+    status: StatusCode.invalidArgument,
+  );
+
+  /// Rejects config keys only the Responses transport takes, rather than
+  /// dropping them from a Chat Completions request.
+  void _refuseResponsesOnlyKeys(Map<String, dynamic>? config) {
+    final keys = [
+      for (final key in responsesOnlyConfigKeys)
+        if (config?[key] != null) key,
+    ];
+    if (keys.isEmpty) return;
+    throw GenkitException(
+      '${keys.join(', ')} ${keys.length == 1 ? 'needs' : 'need'} the '
+      'responses transport; this request uses chat_completions.',
+      status: StatusCode.invalidArgument,
+    );
+  }
+
+  /// Warns about config keys that a Chat Completions request does not send.
+  void _warnResponsesKeys(Map<String, dynamic>? config) {
+    final keys = [
+      for (final key in responsesTransportConfigKeys)
+        if (config?[key] != null) key,
+    ];
+    if (keys.isEmpty) return;
+    _logger.warning(
+      'Ignoring ${keys.join(', ')}: only the responses transport uses '
+      '${keys.length == 1 ? 'it' : 'them'}, and this request uses '
+      'chat_completions.',
+    );
+  }
+
+  /// Serves a chat model request through `POST /responses`.
+  Future<ModelResponse> _generateResponses(
+    String modelName,
+    ModelRequest modelRequest,
+    ActionFnArg<ModelResponseChunk, ModelRequest, void> ctx,
+  ) async {
+    final options = parseResponsesOptions(modelRequest.config);
+    final wireModel = options.version ?? modelName;
+    if (_ownHost) {
+      _requireReasoningModel(wireModel, options.reasoningEffort);
+    }
+
+    final resolvedConfig = await _resolveClientConfig();
+    final timeout = options.timeout;
+    final client = ResponsesClient(
+      apiKey: resolvedConfig.apiKey,
+      baseUrl: resolvedConfig.baseUrl,
+      headers: resolvedConfig.headers,
+      httpClient: httpClient,
+      timeout: timeout == null
+          ? ResponsesClient.defaultTimeout
+          : Duration(milliseconds: timeout),
+    );
+    try {
+      return await runResponses(
+        client: client,
+        request: modelRequest,
+        options: options,
+        wireModel: wireModel,
+        objectSchemaRoot: provider.objectSchemaRoot,
+        ctx: ctx,
+      );
+    } catch (e, stackTrace) {
+      Error.throwWithStackTrace(_toGenkitException(e, stackTrace), stackTrace);
+    } finally {
+      if (httpClient == null) client.close();
+    }
   }
 
   /// The transport for a chat-completions call.
@@ -1214,7 +1339,7 @@ class OpenAIPlugin extends GenkitPlugin {
           final endpoint = translate
               ? 'audio/translations'
               : 'audio/transcriptions';
-          final url = _audioEndpointUri(
+          final url = _endpointUri(
             resolvedConfig.baseUrl ?? _defaultBaseUrl,
             endpoint,
           );
@@ -1424,14 +1549,14 @@ class OpenAIPlugin extends GenkitPlugin {
     return body;
   }
 
-  /// The URI of an audio [endpoint] under [baseUrl].
+  /// The URI of [endpoint] under [baseUrl].
   ///
   /// Built by extending the base URL's path segments rather than by joining
   /// strings: a base URL carrying a query (`/v1?api-version=...`, as Azure's
-  /// does) would otherwise end up with `/audio/transcriptions` inside the
-  /// query value, and a trailing slash would produce a doubled separator some
-  /// hosts reject.
-  Uri _audioEndpointUri(String baseUrl, String endpoint) {
+  /// does) would otherwise end up with the endpoint path inside the query
+  /// value, and a trailing slash would produce a doubled separator some hosts
+  /// reject.
+  Uri _endpointUri(String baseUrl, String endpoint) {
     final base = Uri.parse(baseUrl);
     return base.replace(
       pathSegments: [

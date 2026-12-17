@@ -1,0 +1,241 @@
+{
+  "id": "resp_4",
+  "object": "response",
+  "created_at": 1796656349,
+  "status": "incomplete",
+  "access_programs": null,
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "completed_at": null,
+  "error": null,
+  "frequency_penalty": 0.0,
+  "image": {
+    "context_compression": "disabled"
+  },
+  "incomplete_details": {
+    "reason": "max_output_tokens"
+  },
+  "input_transformations": [],
+  "instructions": null,
+  "max_output_tokens": 600,
+  "max_tool_calls": null,
+  "model": "gpt-5.4-nano-2026-03-17",
+  "moderation": null,
+  "output": [
+    {
+      "id": "rs_3",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-3",
+      "summary": []
+    },
+    {
+      "id": "ws_1",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "queries": [
+          "latest stable Dart SDK version"
+        ],
+        "query": "latest stable Dart SDK version"
+      }
+    },
+    {
+      "id": "rs_4",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-4",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "**Looking for latest Dart version**\n\nI'm aiming to find the exact latest stable version of Dart. I know there's an official changelog on dart.dev, but it may not have the most specific information. I think I might need to check the open SDK page to see if it lists the versions there. I'll go ahead and open the \"dart get-dart\" option to see if it shows the current stable version. Let's see what I can find!"
+        }
+      ]
+    },
+    {
+      "id": "ws_2",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "open_page",
+        "url": "https://dart.dev/get-dart"
+      }
+    },
+    {
+      "id": "rs_5",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-5",
+      "summary": []
+    },
+    {
+      "id": "ws_3",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "open_page",
+        "url": "https://dart.dev/get-dart"
+      }
+    },
+    {
+      "id": "rs_6",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-6",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "**Verifying Dart version**\n\nI need to check the Dart version since the dropdown for the archive might not show without JavaScript. It seems stable versions could be 3.14.1 or 3.14.2, with changelogs indicating 3.14 currently. I'll look at dart.dev/changelog for the latest stable version. Earlier, I saw Flutter 3.50.2 includes Dart 3.14.2, so that might be the latest. Let’s verify this by searching for “Dart 3.14.2 stable release” on GitHub."
+        }
+      ]
+    },
+    {
+      "id": "ws_4",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "queries": [
+          "site:github.com dart-lang sdk release 3.14.2 stable"
+        ],
+        "query": "site:github.com dart-lang sdk release 3.14.2 stable"
+      }
+    },
+    {
+      "id": "rs_7",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-7",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "**Searching for official sources**\n\nI see we've got evidence of the stable release 3.14.2 from a Gist, but I really want to find an official source to confirm that. I think checking the Dart changelog would be a good idea since it might detail the latest patch and its changes. I'll search for the Dart changelog related to version 3.14.2 and see if I can find what I'm looking for there."
+        }
+      ]
+    },
+    {
+      "id": "ws_5",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "open_page",
+        "url": "https://dart.dev/changelog"
+      }
+    },
+    {
+      "id": "rs_8",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-8",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "**Looking for version release**\n\nI'm digging into the changelog because I need to identify the top current version release label. I think the latest version might be 3.14.2, so I'll check for \"3.14.\" within the initial lines of the document. It's important that I get this right, as it guides my understanding of the current state of things. Let’s see if I can find it quickly!"
+        }
+      ]
+    },
+    {
+      "id": "ws_6",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "find_in_page",
+        "pattern": "## 3.14",
+        "url": "https://dart.dev/changelog"
+      }
+    },
+    {
+      "id": "rs_9",
+      "type": "reasoning",
+      "content": [],
+      "encrypted_content": "enc-9",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "**Examining changelog information**\n\nI'm checking the changelog and see that version 3.14 was released on November 11, 2026, but there's no patch noted. The stable latest version might be 3.14.2, which I plan to reference from the Chocolatey gist. I’ll need to ensure I provide a strong citation to support this. It seems like utilizing a gist and possibly a Docker image could enhance my findings."
+        }
+      ]
+    }
+  ],
+  "parallel_tool_calls": true,
+  "presence_penalty": 0.0,
+  "previous_response_id": null,
+  "prompt_cache_key": null,
+  "prompt_cache_retention": "24h",
+  "reasoning": {
+    "context": "current_turn",
+    "effort": "low",
+    "mode": "standard",
+    "summary": "detailed"
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "store": false,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "medium"
+  },
+  "tool_choice": "auto",
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "total_tokens": 0
+    },
+    "web_search": {
+      "num_requests": 2
+    }
+  },
+  "tools": [
+    {
+      "type": "web_search",
+      "return_token_budget": "default",
+      "search_content_types": [
+        "text"
+      ],
+      "search_context_size": "medium",
+      "user_location": {
+        "type": "approximate",
+        "city": null,
+        "country": "US",
+        "region": null,
+        "timezone": null
+      }
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 0.98,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 27149,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 600,
+    "output_tokens_details": {
+      "reasoning_tokens": 600
+    },
+    "total_tokens": 27749
+  },
+  "user": null,
+  "metadata": {}
+}
