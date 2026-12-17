@@ -14,6 +14,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
@@ -34,6 +35,17 @@ http.Response _reply(int status, Object body, [Map<String, String>? headers]) =>
 Map<String, dynamic> _error(String message, {String? code, String? type}) => {
   'error': {'message': message, 'code': code, 'type': type},
 };
+
+/// Records each request as the plugin sends it, and answers with `{}`.
+class _SeenRequests extends http.BaseClient {
+  final requests = <http.BaseRequest>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request);
+    return http.StreamedResponse(Stream.value(utf8.encode('{}')), 200);
+  }
+}
 
 void main() {
   group('endpoint and headers', () {
@@ -92,13 +104,31 @@ void main() {
       delays = [];
       sent = 0;
       return ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient((request) async => reply(sent++)),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
         timeout: timeout,
-        delay: (d) async => delays.add(d),
       );
     }
+
+    /// Runs [body], recording in [delays] the timers it waits on between
+    /// attempts and ending them at once.
+    Future<T> recordDelays<T>(Future<T> Function() body) => runZoned(
+      body,
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (duration < const Duration(seconds: 1) ||
+              duration >= ResponsesClient.defaultTimeout) {
+            return parent.createTimer(zone, duration, callback);
+          }
+          delays.add(duration);
+          return parent.createTimer(zone, Duration.zero, callback);
+        },
+      ),
+    );
+
+    /// At least [delay], and at most a tenth over it.
+    Matcher about(Duration delay) =>
+        allOf(greaterThanOrEqualTo(delay), lessThanOrEqualTo(delay * 1.1));
 
     Matcher throwsStatus(StatusCode status, [Object? message]) => throwsA(
       isA<GenkitException>()
@@ -132,42 +162,56 @@ void main() {
       expect(sent, 1);
     });
 
+    test('keeps an error body without a content type as UTF-8', () async {
+      final body = jsonEncode(_error('Không được.'));
+      await expectLater(
+        client((_) => http.Response.bytes(utf8.encode(body), 400)).create({}),
+        throwsA(
+          isA<GenkitException>()
+              .having((e) => e.message, 'message', contains('Không được.'))
+              .having((e) => e.details, 'details', body),
+        ),
+      );
+    });
+
+    test('a redirect it cannot follow fails', () async {
+      await expectLater(
+        client((_) => http.Response('Moved.', 307)).create({}),
+        throwsStatus(StatusCode.fromHttpStatus(307), contains('HTTP 307')),
+      );
+    });
+
     test('retries a rate limit, honouring Retry-After', () async {
-      final result = await client(
+      final responses = client(
         (attempt) => attempt < 2
             ? _reply(429, _error('Slow down.'), {'retry-after': '3'})
             : _reply(200, {'id': 'resp_1'}),
-      ).create({});
-      expect(result, {'id': 'resp_1'});
-      expect(delays, [const Duration(seconds: 3), const Duration(seconds: 3)]);
+      );
+      expect(await recordDelays(() => responses.create({})), {'id': 'resp_1'});
+      expect(delays, hasLength(2));
+      expect(delays, everyElement(about(const Duration(seconds: 3))));
     });
 
     test('backs off when Retry-After is not finite', () async {
-      final result = await client(
+      final responses = client(
         (attempt) => attempt < 1
             ? _reply(429, _error('Slow down.'), {'retry-after': 'Infinity'})
             : _reply(200, {'id': 'resp_1'}),
-      ).create({});
-      expect(result, {'id': 'resp_1'});
-      expect(delays.single, greaterThanOrEqualTo(const Duration(seconds: 1)));
-      expect(
-        delays.single,
-        lessThanOrEqualTo(const Duration(seconds: 1) * 1.1),
       );
+      expect(await recordDelays(() => responses.create({})), {'id': 'resp_1'});
+      expect(delays.single, about(const Duration(seconds: 1)));
     });
 
     test('backs off without Retry-After, then gives up', () async {
+      final responses = client((_) => _reply(429, _error('Slow down.')));
       await expectLater(
-        client((_) => _reply(429, _error('Slow down.'))).create({}),
+        recordDelays(() => responses.create({})),
         throwsStatus(StatusCode.resourceExhausted),
       );
-      expect(sent, ResponsesClient.maxRetries + 1);
-      expect(delays, hasLength(ResponsesClient.maxRetries));
-      for (final (i, delay) in delays.indexed) {
-        final base = const Duration(seconds: 1) * (1 << i);
-        expect(delay, greaterThanOrEqualTo(base));
-        expect(delay, lessThanOrEqualTo(base * 1.1));
-      }
+      expect(sent, 4);
+      expect(delays, [
+        for (final seconds in [1, 2, 4]) about(Duration(seconds: seconds)),
+      ]);
     });
 
     test('does not retry an exhausted quota', () async {
@@ -197,6 +241,66 @@ void main() {
         throwsStatus(StatusCode.deadlineExceeded),
       );
     });
+
+    test('times out each attempt, not the waits between them', () async {
+      final responses = client(
+        (attempt) => attempt < 1
+            ? _reply(429, _error('Slow down.'))
+            : _reply(200, {'id': 'resp_1'}),
+        timeout: const Duration(milliseconds: 500),
+      );
+      expect(await responses.create({}), {'id': 'resp_1'});
+      expect(sent, 2);
+    });
+  });
+
+  for (final (stalled, reply) in [
+    ('reply', ''),
+    ('reply body', 'HTTP/1.1 200 OK\r\ncontent-length: 99\r\n\r\n{'),
+    ('error body', 'HTTP/1.1 500 Error\r\ncontent-length: 99\r\n\r\n{'),
+  ]) {
+    test('a timeout on a stalled $stalled closes the connection', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final closed = Completer<void>();
+      server.listen((socket) {
+        socket.write(reply);
+        socket.listen((_) {}, onDone: closed.complete);
+      });
+      final httpClient = http.Client();
+      addTearDown(httpClient.close);
+      final client = ResponsesClient(
+        apiKey: 'test-key',
+        baseUrl: 'http://${server.address.address}:${server.port}/v1',
+        httpClient: httpClient,
+        timeout: const Duration(milliseconds: 200),
+      );
+      await expectLater(
+        client.create({}),
+        throwsA(
+          isA<GenkitException>().having(
+            (e) => e.status,
+            'status',
+            StatusCode.deadlineExceeded,
+          ),
+        ),
+      );
+      await closed.future;
+    }, timeout: const Timeout(Duration(seconds: 10)));
+  }
+
+  test('a custom client can read the request body', () async {
+    final seen = _SeenRequests();
+    final client = ResponsesClient(apiKey: 'test-key', httpClient: seen);
+    await client.create({'model': 'gpt-5.4-nano'});
+    expect(
+      seen.requests.single,
+      isA<http.Request>().having(
+        (r) => r.body,
+        'body',
+        '{"model":"gpt-5.4-nano"}',
+      ),
+    );
   });
 
   test('the timeout option reaches the client', () async {
