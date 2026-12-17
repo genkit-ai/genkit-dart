@@ -235,6 +235,76 @@ void main() {
       });
     });
 
+    for (final (position, leading) in [('leading', true), ('later', false)]) {
+      test('a $position system message with media is refused', () async {
+        final user = Message(
+          role: Role.user,
+          content: [TextPart(text: 'hi')],
+        );
+        final system = Message(
+          role: Role.system,
+          content: [
+            TextPart(text: 'Match this style.'),
+            MediaPart(media: Media(url: 'https://example.com/style.png')),
+          ],
+        );
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          messages: leading ? [system, user] : [user, system],
+        );
+        expect(
+          response,
+          failedWith(StatusCode.invalidArgument, contains('System messages')),
+        );
+        expect(calls, isEmpty);
+      });
+    }
+
+    test('a {{section}} placeholder in a prompt is not sent', () async {
+      final prompt = ai.definePrompt(
+        name: 'sections',
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        config: {'transport': 'responses'},
+        system: 'Be brief. {{section "output"}}',
+        prompt: 'hi {{section "extra"}}',
+      );
+      final response = await prompt({});
+      expect(response.error, isNull);
+      expect(calls.single.body['instructions'], contains('Be brief.'));
+      final [message] = calls.single.body['input'] as List;
+      expect((message as Map)['content'], [
+        {'type': 'input_text', 'text': startsWith('hi')},
+      ]);
+    });
+
+    test('a data part that is not an object is replayed as JSON', () async {
+      final body = await bodyFor(
+        prompt: null,
+        messages: [
+          Message.fromJson({
+            'role': 'model',
+            'content': [
+              {'data': 3},
+              {
+                'data': [1, 2],
+              },
+            ],
+          }),
+          Message(
+            role: Role.user,
+            content: [TextPart(text: 'bye')],
+          ),
+        ],
+      );
+      expect((body['input'] as List).first, {
+        'role': 'assistant',
+        'content': [
+          {'type': 'output_text', 'text': '3'},
+          {'type': 'output_text', 'text': '[1,2]'},
+        ],
+      });
+    });
+
     test('model text is replayed as assistant output text', () async {
       final body = await bodyFor(
         prompt: null,
