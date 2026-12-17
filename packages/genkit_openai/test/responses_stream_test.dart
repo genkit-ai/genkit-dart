@@ -235,6 +235,56 @@ void main() {
     expect(result, failedWith(StatusCode.internal, contains('Broke.')));
   });
 
+  for (final (event, matcher) in [
+    (
+      'incomplete',
+      isA<GenerateResult<Object?>>()
+          .having((r) => r.finishReason, 'finishReason', FinishReason.other)
+          .having((r) => r.toolRequests, 'toolRequests', isEmpty),
+    ),
+    ('failed', failedWith(StatusCode.unknown, contains('no error given'))),
+  ]) {
+    test('a $event event whose response has no status is $event', () async {
+      final result = await stream([
+        _sse([
+          {
+            'type': 'response.$event',
+            'response': responseJson(
+              output: [
+                {
+                  'type': 'function_call',
+                  'id': 'fc_1',
+                  'call_id': 'call_1',
+                  'name': 'get_weather',
+                  'arguments': '',
+                },
+              ],
+            )..remove('status'),
+          },
+        ]),
+      ]);
+      expect(result, matcher);
+    });
+  }
+
+  test('a failed response sends no held-back text', () async {
+    final result = await stream([
+      _sse([
+        _textDelta('{"va'),
+        {
+          'type': 'response.failed',
+          'response': responseJson(
+            status: 'failed',
+            output: [],
+            error: {'code': 'server_error', 'message': 'Broke.'},
+          ),
+        },
+      ]),
+    ], scalar: true);
+    expect(result, failedWith(StatusCode.internal, contains('Broke.')));
+    expect(chunks, isEmpty);
+  });
+
   test('an error event with an unlisted code fails as UNKNOWN', () async {
     final result = await stream([
       _sse([
