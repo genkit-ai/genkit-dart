@@ -695,8 +695,8 @@ on both APIs. On Responses:
   messages and the messages after it. With no such message it sends the whole
   history. OpenAI uses its own copy of the earlier turns, so editing or
   removing messages before that one, or editing that one, has no effect,
-  except for leading system messages. The request fails if OpenAI no longer has the response, or if it
-  belongs to another project.
+  except for leading system messages. The request fails if OpenAI no longer
+  has the response, or if it belongs to another project.
 - **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent
   unchanged:
 
