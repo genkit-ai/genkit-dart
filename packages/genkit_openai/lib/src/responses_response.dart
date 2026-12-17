@@ -75,7 +75,8 @@ ModelResponse fromResponsesResponse(
       .toList();
   for (final item in output) {
     final type = item['type'];
-    if (callerActionItemTypes.contains(type)) {
+    if (callerActionItemTypes.contains(type) ||
+        (type == 'tool_search_call' && item['execution'] == 'client')) {
       throw GenkitException(
         'The response holds a "$type" item, which needs an action from the '
         'caller. The plugin does not support it.',

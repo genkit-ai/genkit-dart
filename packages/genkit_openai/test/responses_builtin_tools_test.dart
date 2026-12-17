@@ -136,6 +136,32 @@ void main() {
       expect(calls, isEmpty);
     });
 
+    test('a tool the app would execute is refused', () async {
+      for (final type in ['tool_search', 'future_tool']) {
+        final response = await generate({
+          'tools': [
+            {'type': type, 'execution': 'client'},
+          ],
+        });
+        expect(
+          response,
+          failedWith(StatusCode.invalidArgument, contains(type)),
+          reason: type,
+        );
+      }
+      expect(calls, isEmpty);
+    });
+
+    test('a tool search OpenAI executes is sent', () async {
+      final tools = [
+        {'type': 'tool_search'},
+        {'type': 'tool_search', 'execution': 'server'},
+      ];
+      final response = await generate({'tools': tools});
+      expect(response.text, 'ok');
+      expect(calls.single.body['tools'], tools);
+    });
+
     test(
       'an mcp server is refused unless it never asks for approval',
       () async {

@@ -706,7 +706,8 @@ on both APIs. On Responses:
   Their calls come back as `custom` parts (`{'openai': {'type':
   'web_search_call'}}`), which are not text and are sent back on the next
   turn. A generated image comes back as a media part. Declare function tools
-  as Genkit tools: a `function` entry in `tools` is refused.
+  as Genkit tools: a `function` entry in `tools` is refused. So is an entry
+  with `'execution': 'client'`, such as a `tool_search` your app would run.
 - **Use `store: true` for multi-turn image work.** A generated image is sent
   back on the next turn only from a stored response (`metadata.openai.stored`
   on the model message); otherwise it is left out with a warning. A request
@@ -720,7 +721,8 @@ on both APIs. On Responses:
   refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
   with `INVALID_ARGUMENT`.
 - An output item that needs an action from your code (`computer_call`,
-  `shell_call` and similar) fails the request with `UNIMPLEMENTED`.
+  `shell_call`, a `tool_search_call` with `execution: 'client'` and similar)
+  fails the request with `UNIMPLEMENTED`.
 
 ## Reasoning
 

@@ -98,6 +98,31 @@ void main() {
         );
       });
     }
+
+    test(
+      'a tool_search_call is unimplemented only when the app executes it',
+      () {
+        ModelResponse search(String? execution) => _map(
+          responseJson(
+            output: [
+              {
+                'type': 'tool_search_call',
+                'id': 'ts_1',
+                'execution': ?execution,
+              },
+              messageItem('hi'),
+            ],
+          ),
+        );
+        expect(
+          () => search('client'),
+          _throwsStatus(StatusCode.unimplemented, contains('tool_search_call')),
+        );
+        for (final execution in ['server', null]) {
+          expect(search(execution).text, 'hi', reason: '$execution');
+        }
+      },
+    );
   });
 
   group('a function call', () {

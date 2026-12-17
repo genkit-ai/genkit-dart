@@ -418,7 +418,8 @@ base class OpenAIModelOptions {
   /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
   /// transport only.
   ///
-  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
   List<Map<String, dynamic>>? get tools {
     return (_json['tools'] as List?)?.cast<Map<String, dynamic>>();
   }
@@ -427,7 +428,8 @@ base class OpenAIModelOptions {
   /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`. Responses
   /// transport only.
   ///
-  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
   set tools(List<Map<String, dynamic>>? value) {
     if (value == null) {
       _json.remove('tools');
@@ -865,7 +867,8 @@ base class OpenAIResponsesFields {
   /// OpenAI built-in tools, as the API's own tool objects, sent as given:
   /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
   ///
-  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
   List<Map<String, dynamic>>? get tools {
     return (_json['tools'] as List?)?.cast<Map<String, dynamic>>();
   }
@@ -873,7 +876,8 @@ base class OpenAIResponsesFields {
   /// OpenAI built-in tools, as the API's own tool objects, sent as given:
   /// `{'type': 'web_search'}`, `{'type': 'image_generation'}`.
   ///
-  /// Declare function tools as Genkit tools; a `function` entry is refused.
+  /// Declare function tools as Genkit tools; a `function` entry is refused,
+  /// and so is one with `execution: 'client'`, which the app would have to run.
   set tools(List<Map<String, dynamic>>? value) {
     if (value == null) {
       _json.remove('tools');

@@ -107,6 +107,13 @@ void _checkBuiltInTools(Object? tools) {
         status: StatusCode.invalidArgument,
       );
     }
+    if (tool['execution'] == 'client') {
+      throw GenkitException(
+        'Config tools with execution: "client" need the app to run them; the '
+        'plugin does not. Got one of type "${tool['type']}".',
+        status: StatusCode.invalidArgument,
+      );
+    }
     if (tool['type'] == 'mcp' && tool['require_approval'] != 'never') {
       throw GenkitException(
         'Config tools of type "mcp" need require_approval: "never"; the '
