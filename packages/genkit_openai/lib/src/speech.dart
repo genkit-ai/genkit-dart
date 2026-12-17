@@ -53,9 +53,9 @@ abstract class $OpenAISpeechOptions {
 /// Maps an OpenAI speech `response_format` to the MIME type used on the
 /// returned [MediaPart].
 ///
-/// This is the only description of the bytes a caller ever sees — the type is
-/// derived from the format that was requested, since `openai_dart` hands back
-/// bytes with no response headers — so two of these are worth spelling out.
+/// This is the only description of the bytes a caller ever sees - the type is
+/// derived from the format that was requested, not from the response headers -
+/// so two of these are worth spelling out.
 ///
 /// `opus` is Ogg-encapsulated, and `audio/ogg` is the registered type for
 /// that; `audio/opus` is unregistered and browsers refuse to play it. `pcm` is
