@@ -23,7 +23,7 @@ import 'package:openai_dart/openai_dart.dart' as sdk;
 ///
 /// Uses the SDK's lower-level methods for auth, sending and retries, not its
 /// typed `responses.create`. That throws on a reply with no `created_at`,
-/// `output` or item `id`, which some compatible hosts leave out. Raw JSON also
+/// `output` or item `id`, which a compatible host may leave out. Raw JSON also
 /// keeps the output items as the API sent them, which replay needs.
 final class ResponsesClient {
   /// Creates a client for the API at `baseUrl`, or at OpenAI when null.
