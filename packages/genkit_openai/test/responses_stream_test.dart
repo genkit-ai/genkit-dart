@@ -541,9 +541,8 @@ void main() {
   group('SSE decoding', () {
     Future<List<Map<String, dynamic>>> events(List<String> chunks) {
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: _sseClient([], chunks),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       return client.stream({}).toList();
     }
@@ -563,14 +562,13 @@ void main() {
     test('decodes UTF-8 split across chunks', () async {
       final bytes = utf8.encode('data: {"type":"é"}\n\n');
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient.streaming(
           (_, _) async => http.StreamedResponse(
             Stream.fromIterable([bytes.sublist(0, 16), bytes.sublist(16)]),
             200,
           ),
         ),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       expect(await client.stream({}).toList(), [
         {'type': 'é'},
@@ -579,6 +577,7 @@ void main() {
 
     test('an error status fails before any event', () async {
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({
@@ -587,8 +586,6 @@ void main() {
             400,
           ),
         ),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       expect(
         client.stream({}).toList(),
@@ -603,12 +600,11 @@ void main() {
     test('asks for an event stream', () async {
       late http.BaseRequest seen;
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient((request) async {
           seen = request;
           return http.Response('', 200);
         }),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       await client.stream({}).toList();
       expect(seen.headers['Accept'], 'text/event-stream');

@@ -909,24 +909,19 @@ class OpenAIPlugin extends GenkitPlugin {
     }
 
     final resolvedConfig = await _resolveClientConfig();
-    final client = httpClient ?? http.Client();
+    final timeout = options.timeout;
+    final client = ResponsesClient(
+      apiKey: resolvedConfig.apiKey,
+      baseUrl: resolvedConfig.baseUrl,
+      headers: resolvedConfig.headers,
+      httpClient: httpClient,
+      timeout: timeout == null
+          ? ResponsesClient.defaultTimeout
+          : Duration(milliseconds: timeout),
+    );
     try {
-      final timeout = options.timeout;
       return await runResponses(
-        client: ResponsesClient(
-          httpClient: client,
-          endpoint: _endpointUri(
-            resolvedConfig.baseUrl ?? _defaultBaseUrl,
-            'responses',
-          ),
-          headers: {
-            'Authorization': 'Bearer ${resolvedConfig.apiKey}',
-            ...?resolvedConfig.headers,
-          },
-          timeout: timeout == null
-              ? ResponsesClient.defaultTimeout
-              : Duration(milliseconds: timeout),
-        ),
+        client: client,
         request: modelRequest,
         options: options,
         wireModel: wireModel,
