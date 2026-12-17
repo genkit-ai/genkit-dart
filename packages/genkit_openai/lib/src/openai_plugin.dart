@@ -177,8 +177,7 @@ class OpenAIPlugin extends GenkitPlugin {
   ///
   /// Each entry's raw JSON is kept alongside its id when the provider reads
   /// more of the listing than the id - see [OpenAIProvider.chatFromListing].
-  /// The SDK's `Model` keeps only OpenAI's fields, so the raw body is read off
-  /// the wire on its way to the SDK.
+  /// The raw body is read off the wire on its way to the SDK.
   Future<List<({String id, Map<String, dynamic>? listing})>>
   _fetchAvailableModels(_ResolvedClientConfig resolvedConfig) async {
     final capture = provider.chatFromListing == null
