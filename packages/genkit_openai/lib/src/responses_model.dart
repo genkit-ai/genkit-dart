@@ -194,6 +194,7 @@ Future<ModelResponse> _stream(
   }
 
   Map<String, dynamic>? terminal;
+  read:
   await for (final event in client.stream(body)) {
     switch (event['type']) {
       case 'response.output_text.delta':
@@ -264,6 +265,9 @@ Future<ModelResponse> _stream(
           );
         }
         terminal = response.cast<String, dynamic>();
+        // The response is complete: a connection that then breaks or stays
+        // open must not fail or hold up the call.
+        break read;
     }
   }
   if (terminal == null) {
