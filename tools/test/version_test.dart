@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
@@ -344,6 +347,95 @@ void main() {
         () => workspace({'genkit': '1.0.0-rc.1'}),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('apply', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('version_test'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Writes a package to disk under [root], with an `api.txt` if [apiTxt].
+    Package diskPkg(
+      String name,
+      String version, {
+      List<String> deps = const [],
+      bool apiTxt = false,
+    }) {
+      final dir = Directory(p.join(root.path, name))..createSync();
+      final pubspec = 'name: $name\nversion: $version\n';
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
+      if (apiTxt) File(p.join(dir.path, 'api.txt')).writeAsStringSync('');
+      return Package(
+        name: name,
+        path: dir.path,
+        version: Version.parse(version),
+        publishToNone: false,
+        dependencies: {for (final d in deps) d: 'any'},
+        devDependencies: const {},
+        pubspecContent: pubspec,
+      );
+    }
+
+    /// Applies [bumps] and returns the api_summary calls as `package flag`.
+    Future<List<String>> apply(
+      List<Package> pkgs,
+      Map<String, String> bumps, {
+      bool checkFails = false,
+    }) async {
+      final packages = {for (final p in pkgs) p.name: p};
+      final calls = <String>[];
+      await VersionApplier(
+        Workspace(packages),
+        FakeGit(packages),
+        apiSummary: (path, flag) async {
+          calls.add('${p.basename(path)} $flag');
+          if (checkFails && flag == '--check') throw StateError('stale');
+        },
+      ).apply(versions(bumps));
+      return calls;
+    }
+
+    test('check, then regenerate api.txt of a bumped package', () async {
+      final calls = await apply(
+        [
+          diskPkg('genkit', '1.0.3', apiTxt: true),
+          diskPkg('schemantic', '1.0.0'),
+        ],
+        {'genkit': '1.0.4'},
+      );
+      expect(calls, ['genkit --check', 'genkit --write']);
+    });
+
+    test('regenerate api.txt when only a dependency is bumped', () async {
+      final calls = await apply(
+        [
+          diskPkg('genkit', '1.0.3', deps: ['schemantic'], apiTxt: true),
+          diskPkg('schemantic', '1.0.0'),
+        ],
+        {'schemantic': '1.0.1'},
+      );
+      expect(calls, ['genkit --check', 'genkit --write']);
+    });
+
+    test('leave a package without api.txt alone', () async {
+      final calls = await apply(
+        [diskPkg('genkit_mcp', '1.0.3')],
+        {'genkit_mcp': '1.0.4'},
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('write nothing when api.txt is already stale', () async {
+      final genkit = diskPkg('genkit', '1.0.3', apiTxt: true);
+      await expectLater(
+        apply([genkit], {'genkit': '1.0.4'}, checkFails: true),
+        throwsStateError,
+      );
+      final pubspec = File(p.join(genkit.path, 'pubspec.yaml'));
+      expect(pubspec.readAsStringSync(), contains('version: 1.0.3'));
+      expect(File(p.join(genkit.path, 'CHANGELOG.md')).existsSync(), isFalse);
     });
   });
 }
