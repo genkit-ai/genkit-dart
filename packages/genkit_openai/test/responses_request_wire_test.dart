@@ -33,6 +33,7 @@ void main() {
   });
 
   Future<Map<String, dynamic>> bodyFor({
+    String model = 'gpt-5.4-nano',
     String? prompt = 'hi',
     List<Message>? messages,
     OpenAIResponsesOptions? config,
@@ -42,7 +43,7 @@ void main() {
     // The canned reply is not JSON, so a JSON request fails after the call;
     // only what went on the wire is under test.
     await ai.generate(
-      model: openAI.responsesModel('gpt-5.4-nano'),
+      model: openAI.responsesModel(model),
       prompt: prompt,
       messages: messages,
       config: config,
@@ -65,14 +66,20 @@ void main() {
             ],
           },
         ],
-        'include': ['reasoning.encrypted_content'],
       });
     });
 
-    test('store is sent as set, without the encrypted reasoning', () async {
+    test('a non-reasoning model is sent no reasoning keys', () async {
+      for (final model in ['gpt-4o-mini', 'gpt-4.1-mini']) {
+        calls.clear();
+        final body = await bodyFor(model: model);
+        expect(body.keys, {'model', 'store', 'input'}, reason: model);
+      }
+    });
+
+    test('store is sent as set', () async {
       final body = await bodyFor(config: OpenAIResponsesOptions(store: true));
       expect(body['store'], isTrue);
-      expect(body, isNot(contains('include')));
     });
 
     test('maps the sampling and reasoning keys', () async {
@@ -112,7 +119,7 @@ void main() {
         },
       );
       expect(body.error, isNull);
-      expect(calls.single.body.keys, {'model', 'store', 'input', 'include'});
+      expect(calls.single.body.keys, {'model', 'store', 'input'});
     });
 
     test('leading system messages become instructions', () async {
