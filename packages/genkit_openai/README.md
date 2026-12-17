@@ -718,9 +718,11 @@ on both APIs. On Responses:
   `finishMessage`.
 - `stop`, `presencePenalty`, `frequencyPenalty` and `seed` are Chat
   Completions settings and are not sent. `store`, `strict` and `timeout` are
-  Responses settings and a Chat Completions request does not send them. It
-  refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
+  Responses settings; a Chat Completions request ignores them with a warning.
+  It refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
   with `INVALID_ARGUMENT`.
+- System messages take text only. Any other part is refused with
+  `INVALID_ARGUMENT`.
 - An output item that needs an action from your code (`computer_call`,
   `shell_call`, a `tool_search_call` with `execution: 'client'` and similar)
   fails the request with `UNIMPLEMENTED`.
