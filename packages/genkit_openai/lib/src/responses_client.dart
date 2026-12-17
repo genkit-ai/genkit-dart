@@ -96,39 +96,19 @@ final class ResponsesClient {
   /// Not retried. The timeout bounds the wait for the response to start.
   /// Throws for an error status and for an `error` event.
   Stream<Map<String, dynamic>> stream(Map<String, dynamic> body) async* {
-    final responses = _client.responses;
     final abort = Completer<void>();
-    final request =
-        http.AbortableRequest(
-            'POST',
-            responses.requestBuilder.buildUrl('/responses'),
-            abortTrigger: abort.future,
-          )
-          ..headers.addAll(responses.requestBuilder.buildStreamingHeaders())
-          ..body = jsonEncode({...body, 'stream': true});
-    final response = await responses.httpClient
-        .send(request)
-        .timeout(
-          _timeout,
-          onTimeout: () {
-            abort.complete();
-            throw _timeoutException();
-          },
-        );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _apiException(
-        response.statusCode,
-        await response.stream.bytesToString(),
-      );
-    }
-
-    final data = <String>[];
-    Map<String, dynamic>? event() {
-      if (data.isEmpty) return null;
-      final payload = data.join('\n');
-      data.clear();
-      if (payload == '[DONE]') return null;
-      final decoded = _decodeObject(payload);
+    // Not `streamSseEvents`: it does not tell when the response starts, so the
+    // timeout would end a stream whose first event is slow.
+    final response = await _startStream(body, abort.future).timeout(
+      _timeout,
+      onTimeout: () {
+        abort.complete();
+        throw _timeoutException();
+      },
+    );
+    await for (final event in const sdk.SseParser().parseRaw(response.stream)) {
+      if (event.isDone) break;
+      final decoded = _decodeObject(event.data);
       if (decoded['type'] == 'error') {
         final error = decoded['error'];
         final message = error is Map ? error['message'] : decoded['message'];
@@ -136,24 +116,31 @@ final class ResponsesClient {
         throw GenkitException(
           'OpenAI API error: ${message ?? 'the stream failed'}',
           status: responsesFailureStatus(code),
-          details: payload,
+          details: event.data,
         );
       }
-      return decoded;
+      yield decoded;
     }
+  }
 
-    final lines = response.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      if (line.isEmpty) {
-        if (event() case final decoded?) yield decoded;
-      } else if (line.startsWith('data:')) {
-        final value = line.substring('data:'.length);
-        data.add(value.startsWith(' ') ? value.substring(1) : value);
-      }
+  /// Sends [body] with `stream: true` and returns the response once its
+  /// headers arrive, or throws once the body of an error status has.
+  Future<http.StreamedResponse> _startStream(
+    Map<String, dynamic> body,
+    Future<void> abortTrigger,
+  ) async {
+    final response = await _client.responses.sendStreamRequest(
+      endpoint: '/responses',
+      body: {...body, 'stream': true},
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
     }
-    if (event() case final decoded?) yield decoded;
+    throw _apiException(
+      response.statusCode,
+      _text(await http.Response.fromStream(response)),
+    );
   }
 
   /// The body of [response] as UTF-8, which `Response.body` assumes only when
