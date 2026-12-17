@@ -125,12 +125,12 @@ base class OpenAIChatOptions {
     }
   }
 
-  /// Stop sequences
+  /// Stop sequences. Ignored on the `responses` transport.
   List<String>? get stop {
     return (_json['stop'] as List?)?.cast<String>();
   }
 
-  /// Stop sequences
+  /// Stop sequences. Ignored on the `responses` transport.
   set stop(List<String>? value) {
     if (value == null) {
       _json.remove('stop');
@@ -139,12 +139,12 @@ base class OpenAIChatOptions {
     }
   }
 
-  /// Presence penalty (-2.0 - 2.0)
+  /// Presence penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   double? get presencePenalty {
     return (_json['presencePenalty'] as num?)?.toDouble();
   }
 
-  /// Presence penalty (-2.0 - 2.0)
+  /// Presence penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   set presencePenalty(double? value) {
     if (value == null) {
       _json.remove('presencePenalty');
@@ -153,12 +153,12 @@ base class OpenAIChatOptions {
     }
   }
 
-  /// Frequency penalty (-2.0 - 2.0)
+  /// Frequency penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   double? get frequencyPenalty {
     return (_json['frequencyPenalty'] as num?)?.toDouble();
   }
 
-  /// Frequency penalty (-2.0 - 2.0)
+  /// Frequency penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   set frequencyPenalty(double? value) {
     if (value == null) {
       _json.remove('frequencyPenalty');
@@ -167,12 +167,12 @@ base class OpenAIChatOptions {
     }
   }
 
-  /// Seed for deterministic sampling
+  /// Seed for deterministic sampling. Ignored on the `responses` transport.
   int? get seed {
     return (_json['seed'] as num?)?.toInt();
   }
 
-  /// Seed for deterministic sampling
+  /// Seed for deterministic sampling. Ignored on the `responses` transport.
   set seed(int? value) {
     if (value == null) {
       _json.remove('seed');

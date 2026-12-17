@@ -39,18 +39,18 @@ abstract class $OpenAIChatOptions {
   /// Maximum tokens to generate
   int? get maxTokens;
 
-  /// Stop sequences
+  /// Stop sequences. Ignored on the `responses` transport.
   List<String>? get stop;
 
-  /// Presence penalty (-2.0 - 2.0)
+  /// Presence penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   @DoubleField(minimum: -2.0, maximum: 2.0)
   double? get presencePenalty;
 
-  /// Frequency penalty (-2.0 - 2.0)
+  /// Frequency penalty (-2.0 - 2.0). Ignored on the `responses` transport.
   @DoubleField(minimum: -2.0, maximum: 2.0)
   double? get frequencyPenalty;
 
-  /// Seed for deterministic sampling
+  /// Seed for deterministic sampling. Ignored on the `responses` transport.
   int? get seed;
 
   /// User identifier for abuse detection
