@@ -563,12 +563,71 @@ void main() {
     });
   });
 
+  group('the stream timeout', () {
+    /// A client with a short timeout, and the end of its connection to a
+    /// server that answers with [pieces], half a second apart, then waits.
+    Future<(ResponsesClient, Future<void>)> connect(List<String> pieces) async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final closed = Completer<void>();
+      server.listen((socket) async {
+        socket.listen((_) {}, onDone: closed.complete);
+        for (final (i, piece) in pieces.indexed) {
+          if (i > 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+          }
+          socket.write(piece);
+        }
+      });
+      final httpClient = http.Client();
+      addTearDown(httpClient.close);
+      final client = ResponsesClient(
+        apiKey: 'test-key',
+        baseUrl: 'http://${server.address.address}:${server.port}/v1',
+        httpClient: httpClient,
+        timeout: const Duration(milliseconds: 250),
+      );
+      return (client, closed.future);
+    }
+
+    for (final (stalled, pieces) in [
+      ('response', <String>[]),
+      ('error body', ['HTTP/1.1 500 Error\r\ncontent-length: 99\r\n\r\n{']),
+    ]) {
+      test('ends a stalled $stalled and closes the connection', () async {
+        final (client, closed) = await connect(pieces);
+        await expectLater(
+          client.stream({}).toList(),
+          throwsA(
+            isA<GenkitException>().having(
+              (e) => e.status,
+              'status',
+              StatusCode.deadlineExceeded,
+            ),
+          ),
+        );
+        await closed;
+      }, timeout: const Timeout(Duration(seconds: 10)));
+    }
+
+    test('does not end a stream that has started', () async {
+      final (client, _) = await connect([
+        'HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n',
+        'data: {"type":"a"}\n\n',
+        'data: {"type":"b"}\n\ndata: [DONE]\n\n',
+      ]);
+      expect(await client.stream({}).toList(), [
+        {'type': 'a'},
+        {'type': 'b'},
+      ]);
+    });
+  });
+
   group('SSE decoding', () {
     Future<List<Map<String, dynamic>>> events(List<String> chunks) {
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: _sseClient([], chunks),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       return client.stream({}).toList();
     }
@@ -588,22 +647,33 @@ void main() {
     test('decodes UTF-8 split across chunks', () async {
       final bytes = utf8.encode('data: {"type":"é"}\n\n');
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient.streaming(
           (_, _) async => http.StreamedResponse(
             Stream.fromIterable([bytes.sublist(0, 16), bytes.sublist(16)]),
             200,
           ),
         ),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       expect(await client.stream({}).toList(), [
         {'type': 'é'},
       ]);
     });
 
+    test('an event that is not JSON fails', () async {
+      await expectLater(
+        events(['data: {"type":"a"}\n\ndata: oops\n\n']),
+        throwsA(
+          isA<GenkitException>()
+              .having((e) => e.status, 'status', StatusCode.internal)
+              .having((e) => e.details, 'details', 'oops'),
+        ),
+      );
+    });
+
     test('an error status fails before any event', () async {
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({
@@ -612,8 +682,6 @@ void main() {
             400,
           ),
         ),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       expect(
         client.stream({}).toList(),
@@ -628,12 +696,11 @@ void main() {
     test('asks for an event stream', () async {
       late http.BaseRequest seen;
       final client = ResponsesClient(
+        apiKey: 'test-key',
         httpClient: MockClient((request) async {
           seen = request;
           return http.Response('', 200);
         }),
-        endpoint: Uri.parse('https://api.openai.com/v1/responses'),
-        headers: const {},
       );
       await client.stream({}).toList();
       expect(seen.headers['Accept'], 'text/event-stream');
