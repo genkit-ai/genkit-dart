@@ -14,6 +14,7 @@
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_openai/genkit_openai.dart';
+import 'package:logging/logging.dart';
 import 'package:schemantic/schemantic.dart';
 import 'package:test/test.dart';
 
@@ -120,6 +121,89 @@ void main() {
       );
       expect(body.error, isNull);
       expect(calls.single.body.keys, {'model', 'store', 'input'});
+    });
+
+    group('warns about Chat Completions-only options', () {
+      late List<String> warnings;
+
+      setUp(() {
+        warnings = [];
+        final sub = Logger.root.onRecord
+            .where((r) => r.level == Level.WARNING)
+            .listen((r) => warnings.add(r.message));
+        addTearDown(sub.cancel);
+      });
+
+      Future<Map<String, dynamic>> generate(
+        Map<String, dynamic> config, {
+        String model = 'o3-pro',
+      }) async {
+        final response = await ai.generate(
+          model: modelRef<Map<String, dynamic>>('openai/$model'),
+          prompt: 'hi',
+          config: config,
+        );
+        expect(response.error, isNull);
+        return calls.single.body;
+      }
+
+      test('once, naming every key', () async {
+        final response = await ai.generate(
+          model: openAI.model('o3-pro'),
+          prompt: 'hi',
+          config: OpenAIChatOptions(
+            stop: ['END'],
+            presencePenalty: 0.5,
+            frequencyPenalty: 0.5,
+            seed: 7,
+            temperature: 1,
+          ),
+        );
+        expect(response.error, isNull);
+        expect(calls.single.body.keys, {
+          'model',
+          'store',
+          'input',
+          'temperature',
+        });
+        expect(
+          warnings.single,
+          contains('stop, presencePenalty, frequencyPenalty, seed'),
+        );
+      });
+
+      for (final (key, wireKey, value) in [
+        ('stop', 'stop', ['END']),
+        ('stop', 'stop', <String>[]),
+        ('presencePenalty', 'presence_penalty', 0.0),
+        ('frequencyPenalty', 'frequency_penalty', 0.0),
+        ('seed', 'seed', 0),
+      ]) {
+        test('for $key: $value', () async {
+          expect(await generate({key: value}), isNot(contains(wireKey)));
+          expect(warnings.single, contains(key));
+        });
+
+        test(
+          'not for $key: $value on chat_completions, which sends it',
+          () async {
+            final body = await generate({key: value}, model: 'gpt-5.4-nano');
+            expect(body[wireKey], value);
+            expect(warnings, isEmpty);
+          },
+        );
+      }
+
+      test('not when they are null or absent', () async {
+        await generate({
+          'stop': null,
+          'presencePenalty': null,
+          'frequencyPenalty': null,
+          'seed': null,
+          'temperature': 1,
+        });
+        expect(warnings, isEmpty);
+      });
     });
 
     test('leading system messages become instructions', () async {
