@@ -688,13 +688,14 @@ on both APIs. On Responses:
   model message at or after the newest of them. Otherwise the request chains
   onto `previousResponseId` and sends the whole history. With `store: false`
   the request still chains, but OpenAI does not keep the new response: later
-  requests never chain onto it, and send its messages again.
+  requests send its messages again, and chain onto it only when
+  `previousResponseId` names it.
 - **`store: true`** without `previousResponseId` continues from the newest
   stored model message in the history, and sends only the leading system
   messages and the messages after it. With no such message it sends the whole
-  history. OpenAI uses its own copy of the earlier turns, so edits to that
-  message or the ones before it, other than leading system messages, have no
-  effect. The request fails if OpenAI no longer has the response, or if it
+  history. OpenAI uses its own copy of the earlier turns, so editing or
+  removing messages before that one, or editing that one, has no effect,
+  except for leading system messages. The request fails if OpenAI no longer has the response, or if it
   belongs to another project.
 - **Built-in tools** go in `tools`, as OpenAI's own tool objects, sent
   unchanged:
