@@ -422,8 +422,7 @@ Object _toolContent(
   final contentType = _bareMediaType(media.contentType) ?? dataType ?? '';
   if (contentType.startsWith('text/') && dataType != null) {
     if (_decodeBase64(url.substring(url.indexOf(',') + 1)) case final bytes?) {
-      final decoded = utf8.decode(bytes, allowMalformed: true);
-      return decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
+      return utf8.decode(bytes, allowMalformed: true);
     }
   } else if (contentType.isEmpty || contentType.startsWith('image/')) {
     return {
@@ -459,12 +458,24 @@ String? _bareMediaType(String? contentType) {
 
 /// The bytes of base64 [data], or null when it is not base64.
 ///
-/// Whitespace is ignored and padding is optional, as in a browser's `atob`.
+/// Whitespace is ignored, padding is optional and unused bits in the last
+/// digit may be set, as in a browser's `atob`.
 List<int>? _decodeBase64(String data) {
   var digits = data.replaceAll(RegExp(r'[\t\n\f\r ]'), '');
   if (digits.length % 4 == 0) digits = digits.replaceFirst(RegExp(r'==?$'), '');
   if (digits.length % 4 == 1 || !RegExp(r'^[A-Za-z0-9+/]*$').hasMatch(digits)) {
     return null;
+  }
+  // Dart's decoder rejects set unused bits, so clear them.
+  final kept = switch (digits.length % 4) {
+    2 => 0x30,
+    3 => 0x3C,
+    _ => null,
+  };
+  if (kept != null) {
+    final last = _base64Digits.indexOf(digits[digits.length - 1]);
+    digits =
+        digits.substring(0, digits.length - 1) + _base64Digits[last & kept];
   }
   try {
     return base64.decode(digits.padRight((digits.length + 3) ~/ 4 * 4, '='));
@@ -472,3 +483,6 @@ List<int>? _decodeBase64(String data) {
     return null;
   }
 }
+
+const _base64Digits =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

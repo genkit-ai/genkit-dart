@@ -385,6 +385,234 @@ void main() {
     });
   });
 
+  group('tool responses in the history', () {
+    /// The input items sent for a tool message with [responses].
+    Future<List<Object?>> sentFor(
+      List<Map<String, dynamic>> responses, {
+      OpenAIResponsesOptions? config,
+    }) async {
+      setUpGenkit();
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-5.4-nano'),
+        messages: [toolMessage(responses)],
+        config: config,
+      );
+      expect(response.error, isNull);
+      return calls.single.body['input'] as List;
+    }
+
+    /// The `output` sent for a tool that returned [content].
+    Future<Object?> outputFor(List<Map<String, dynamic>> content) async {
+      final [item, ...] = await sentFor([
+        {'name': 'fetch', 'ref': 'call_1', 'content': content},
+      ]);
+      return (item as Map)['output'];
+    }
+
+    Map<String, dynamic> media(String url, [String? contentType]) => {
+      'media': {'url': url, 'contentType': ?contentType},
+    };
+
+    String note(String type) =>
+        '[$type content omitted: not supported by the model]';
+
+    test('sends outputs, notes and media as the JS plugin does', () async {
+      expect(
+        await sentFor([
+          {
+            'name': 'search',
+            'ref': 'call_1',
+            'content': [
+              {'text': 'found'},
+              {
+                'resource': {'uri': 'file:///a.txt'},
+              },
+              media('data:text/plain;base64,aGVsbG8=', 'text/plain'),
+            ],
+          },
+          {
+            'name': 'render',
+            'ref': 'call_2',
+            'output': {'ok': true},
+            'content': [
+              media('https://x.test/a.png'),
+              media('data:application/pdf;base64,JVBERg==', 'application/pdf'),
+              media('data:audio/wav;base64,UklGRg==', 'audio/wav'),
+            ],
+          },
+        ], config: OpenAIResponsesOptions(visualDetailLevel: 'low')),
+        [
+          {
+            'type': 'function_call_output',
+            'call_id': 'call_1',
+            'output': 'found\n\nResource: file:///a.txt\n\nhello',
+          },
+          {
+            'type': 'function_call_output',
+            'call_id': 'call_2',
+            'output':
+                '{"ok":true}\n\n${note('audio/wav')}\n\n'
+                '[2 media part(s) follow in the next message]',
+          },
+          {
+            'role': 'user',
+            'content': [
+              {
+                'type': 'input_text',
+                'text': 'Media returned by tool "render":',
+              },
+              {
+                'type': 'input_image',
+                'image_url': 'https://x.test/a.png',
+                'detail': 'low',
+              },
+              {
+                'type': 'input_file',
+                'filename': 'document.pdf',
+                'file_data': 'data:application/pdf;base64,JVBERg==',
+              },
+            ],
+          },
+        ],
+      );
+    });
+
+    test(
+      'reads a data URL type with parameters and lowercases types',
+      () async {
+        const pdf = 'data:application/pdf;name=a.pdf;base64,JVBERg==';
+        expect(
+          await sentFor([
+            {
+              'name': 'fetch',
+              'ref': 'call_1',
+              'content': [
+                media('data:text/plain;charset=utf-8;base64,aGVsbG8='),
+                media('data:audio/wav;charset=utf-8;base64,UklGRg=='),
+                media(pdf, 'Application/PDF'),
+              ],
+            },
+          ]),
+          [
+            {
+              'type': 'function_call_output',
+              'call_id': 'call_1',
+              'output':
+                  'hello\n\n${note('audio/wav')}\n\n'
+                  '[1 media part(s) follow in the next message]',
+            },
+            {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'input_text',
+                  'text': 'Media returned by tool "fetch":',
+                },
+                {
+                  'type': 'input_file',
+                  'filename': 'document.pdf',
+                  'file_data': pdf,
+                },
+              ],
+            },
+          ],
+        );
+      },
+    );
+
+    test('contentType wins over the data URL type', () async {
+      const png = 'data:image/png;base64,iVBORw0KGgo=';
+      final [item, user] = await sentFor([
+        {
+          'name': 'fetch',
+          'ref': 'call_1',
+          'content': [
+            media(png, 'audio/wav'),
+            media('data:audio/wav;base64,UklGRg==', 'image/png'),
+          ],
+        },
+      ]);
+      expect(
+        (item as Map)['output'],
+        '${note('audio/wav')}\n\n[1 media part(s) follow in the next message]',
+      );
+      expect((user as Map)['content'], [
+        {'type': 'input_text', 'text': 'Media returned by tool "fetch":'},
+        {
+          'type': 'input_image',
+          'image_url': 'data:audio/wav;base64,UklGRg==',
+          'detail': 'auto',
+        },
+      ]);
+    });
+
+    test('a data URL with an empty payload has no type of its own', () async {
+      final [item, user] = await sentFor([
+        {
+          'name': 'fetch',
+          'ref': 'call_1',
+          'content': [
+            media('data:image/png;base64,'),
+            media('data:text/plain;base64,'),
+            media('data:text/plain;base64,', 'text/plain'),
+          ],
+        },
+      ]);
+      expect(
+        (item as Map)['output'],
+        '${note('text/plain')}\n\n[2 media part(s) follow in the next message]',
+      );
+      expect((user as Map)['content'], [
+        {'type': 'input_text', 'text': 'Media returned by tool "fetch":'},
+        for (final url in ['data:image/png;base64,', 'data:text/plain;base64,'])
+          {'type': 'input_image', 'image_url': url, 'detail': 'auto'},
+      ]);
+    });
+
+    test('base64 text is decoded as atob and TextDecoder do', () async {
+      for (final (url, text) in [
+        ('data:text/plain;base64,\naGk=', 'hi'),
+        ('data:text/plain;base64,aG Vs\tbG8\r\n=', 'hello'),
+        ('data:text/plain;base64,aGVsbG9=', 'hello'),
+        ('data:text/plain;base64,aP9p', 'h�i'),
+        ('data:text/plain;base64,77u/77u/aGk=', '﻿hi'),
+        ('data:text/plain;base64,77u/aGk=', 'hi'),
+      ]) {
+        expect(await outputFor([media(url)]), text, reason: url);
+      }
+    });
+
+    test('text that is not in a base64 data URL becomes a note', () async {
+      expect(
+        await outputFor([media('data:text/plain,aGk=', 'text/plain')]),
+        note('text/plain'),
+      );
+    });
+
+    test('an explicit null output is sent as JSON', () async {
+      final items = await sentFor([
+        {'name': 'a', 'ref': 'call_1', 'output': null},
+        {'name': 'b', 'ref': 'call_2'},
+      ]);
+      expect([for (final item in items) (item as Map)['output']], ['null', '']);
+    });
+
+    for (final (label, ref) in [('a missing', null), ('an empty', '')]) {
+      test('$label ref is refused', () async {
+        setUpGenkit();
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-5.4-nano'),
+          messages: [
+            toolMessage([
+              {'name': 'fetch', 'ref': ?ref, 'output': 'x'},
+            ]),
+          ],
+        );
+        expect(response, failedWith(StatusCode.invalidArgument));
+      });
+    }
+  });
+
   group('tool_choice', () {
     Future<List<Object?>> choices(ToolChoice? choice) async {
       setUpGenkit(reply: toolThenAnswer);
@@ -510,3 +738,12 @@ void main() {
     });
   });
 }
+
+/// A tool message with tool [responses] given as JSON, as a stored history
+/// holds them.
+Message toolMessage(List<Map<String, dynamic>> responses) => Message.fromJson({
+  'role': 'tool',
+  'content': [
+    for (final response in responses) {'toolResponse': response},
+  ],
+});
