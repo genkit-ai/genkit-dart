@@ -365,10 +365,20 @@ void main() {
         );
         expect(response.error, isNull);
         expect(response.text.toLowerCase().replaceAll(',', ''), answer);
-        final output = (recorder.calls.last.body['input'] as List)
-            .cast<Map<String, dynamic>>()
-            .lastWhere((item) => item['type'] == 'function_call_output');
-        expect(output['output'], isA<List<Object?>>());
+        final input = (recorder.calls.last.body['input'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(
+          input.lastWhere((item) => item['type'] == 'function_call_output'),
+          containsPair(
+            'output',
+            'Scan attached.\n\n[1 media part(s) follow in the next message]',
+          ),
+        );
+        expect(input.last, containsPair('role', 'user'));
+        expect(
+          (input.last['content'] as List).last,
+          anyOf(containsPair('image_url', url), containsPair('file_data', url)),
+        );
       });
     }
 

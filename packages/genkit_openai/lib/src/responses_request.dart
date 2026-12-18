@@ -260,11 +260,7 @@ List<Map<String, dynamic>> _inputItems(
     case Role.model:
       return itemsOfModelMessage(message, stateless: stateless);
     case Role.tool:
-      return [
-        for (final part in message.content)
-          if (part.toolResponse case final response?)
-            _toolOutput(response, visualDetailLevel),
-      ];
+      return _toolItems(message, visualDetailLevel);
   }
   throw GenkitException(
     'Unsupported role: ${message.role.value}',
@@ -297,7 +293,7 @@ bool _isPlaceholder(Part part) => switch (part.toJson()['data']) {
 
 /// One content entry of a user message.
 Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
-  if (part.text case final text?) return _inputText(text);
+  if (part.isText) return {'type': 'input_text', 'text': part.text};
   final media = part.media;
   if (media == null) {
     throw GenkitException(
@@ -307,7 +303,9 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
     );
   }
   final mimeType = GenkitConverter.mimeTypeOf(media);
-  if (_isAudioOrVideo(mimeType)) {
+  final lowerMimeType = mimeType.toLowerCase();
+  if (lowerMimeType.startsWith('audio/') ||
+      lowerMimeType.startsWith('video/')) {
     throw GenkitException(
       'The responses transport does not accept $mimeType input. Send text, '
       'images or files.',
@@ -323,7 +321,7 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
       status: StatusCode.invalidArgument,
     );
   }
-  if (mimeType.toLowerCase().startsWith('image/')) {
+  if (lowerMimeType.startsWith('image/')) {
     return {
       'type': 'input_image',
       'image_url': media.url,
@@ -340,81 +338,137 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
   return {'type': 'input_file', 'file_url': media.url};
 }
 
-/// Whether the API refuses [mimeType] as input.
-bool _isAudioOrVideo(String mimeType) {
-  final type = mimeType.toLowerCase();
-  return type.startsWith('audio/') || type.startsWith('video/');
-}
-
-/// The `function_call_output` item for a tool's [response].
+/// The input items for the tool responses in a tool [message]: one
+/// `function_call_output` per response, then one user item with the media the
+/// tools returned.
 ///
-/// The output is a content list only when the tool returned an image or a
-/// file. Otherwise it is a string, which every compatible host takes.
-Map<String, dynamic> _toolOutput(
-  ToolResponse response,
+/// Each output is a string, and says how many media parts follow.
+List<Map<String, dynamic>> _toolItems(
+  Message message,
   String? visualDetailLevel,
 ) {
-  final ref = response.ref;
-  if (ref == null || ref.isEmpty) {
-    throw GenkitException(
-      'A tool response needs a ref to be sent to the Responses API.',
-      status: StatusCode.invalidArgument,
-    );
+  final items = <Map<String, dynamic>>[];
+  final media = <Map<String, dynamic>>[];
+  for (final part in message.content) {
+    final response = part.toolResponse;
+    if (response == null) continue;
+    final ref = response.ref;
+    if (ref == null || ref.isEmpty) {
+      throw GenkitException(
+        'A tool response needs a ref to be sent to the Responses API.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+    final output = response.output;
+    final text = [
+      // A tool that returned nothing has no output key; an explicit null does.
+      if (response.toJson().containsKey('output'))
+        output is String ? output : jsonEncode(output),
+    ];
+    final toolMedia = <Map<String, dynamic>>[];
+    for (final entry in response.content ?? const []) {
+      final part = Part.fromJson((entry as Map).cast<String, dynamic>());
+      switch (_toolContent(part, visualDetailLevel, toolName: response.name)) {
+        case final String note:
+          text.add(note);
+        case final Map<String, dynamic> content:
+          toolMedia.add(content);
+      }
+    }
+    if (toolMedia.isNotEmpty) {
+      media
+        ..add({
+          'type': 'input_text',
+          'text': 'Media returned by tool "${response.name}":',
+        })
+        ..addAll(toolMedia);
+      text.add(
+        '[${toolMedia.length} media part(s) follow in the next message]',
+      );
+    }
+    items.add({
+      'type': 'function_call_output',
+      'call_id': ref,
+      'output': text.join('\n\n'),
+    });
   }
-  final output = response.output;
-  final parts = [
-    for (final part in response.content ?? const [])
-      Part.fromJson((part as Map).cast<String, dynamic>()),
-  ];
-  final content = [
-    if (output != null || parts.isEmpty)
-      _inputText(output is String ? output : jsonEncode(output)),
-    for (final part in parts)
-      _toolContent(part, visualDetailLevel, toolName: response.name),
-  ];
-  return {
-    'type': 'function_call_output',
-    'call_id': ref,
-    'output': content.every((entry) => entry['type'] == 'input_text')
-        ? content.map((entry) => entry['text']).join('\n\n')
-        : content,
-  };
+  if (media.isNotEmpty) items.add({'role': 'user', 'content': media});
+  return items;
 }
 
-/// One content entry for a [part] that the tool [toolName] returned.
+/// What to send for a [part] that the tool [toolName] returned: a [String]
+/// for the tool's output, or a content entry for the media item.
 ///
-/// Media the API does not take becomes a note, since the tool has already run
+/// Only images and base64 PDFs are sent as media; base64 `text/*` is decoded
+/// into the output. Other media becomes a note, since the tool has already run
 /// and failing the request would lose its result.
-Map<String, dynamic> _toolContent(
+Object _toolContent(
   Part part,
   String? visualDetailLevel, {
   required String toolName,
 }) {
-  if (part.media case final media?) {
-    final mimeType = GenkitConverter.mimeTypeOf(media);
-    final unsupported =
-        _isAudioOrVideo(mimeType) ||
-        mimeType.toLowerCase() == 'application/octet-stream' ||
-        (media.url.startsWith('data:') &&
-            !GenkitConverter.isBase64DataUrl(media.url));
-    if (!unsupported) return _userContent(part, visualDetailLevel);
-    _logger.warning(
-      'Leaving out $mimeType content that tool "$toolName" returned: the '
-      'responses transport does not accept it.',
-    );
-    return _inputText(
-      '[$mimeType content omitted: not supported by the model]',
-    );
+  if (part.text case final text?) return text;
+  if (part.resource case final resource?) return 'Resource: ${resource['uri']}';
+  final media = part.media;
+  if (media == null) {
+    final json = part.toJson();
+    return jsonEncode(json['data'] ?? json);
   }
-  if (part.text case final text?) return _inputText(text);
-  if (part.resource?['uri'] case final String uri) {
-    return _inputText('Resource: $uri');
+  final url = media.url;
+  final dataType = switch (_base64DataUrl.firstMatch(url)) {
+    final match? => _bareMediaType(match[1]),
+    null => null,
+  };
+  final contentType = _bareMediaType(media.contentType) ?? dataType ?? '';
+  if (contentType.startsWith('text/') && dataType != null) {
+    if (_decodeBase64(url.substring(url.indexOf(',') + 1)) case final bytes?) {
+      final decoded = utf8.decode(bytes, allowMalformed: true);
+      return decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
+    }
+  } else if (contentType.isEmpty || contentType.startsWith('image/')) {
+    return {
+      'type': 'input_image',
+      'image_url': url,
+      'detail': visualDetailLevel ?? 'auto',
+    };
+  } else if (dataType != null && contentType == 'application/pdf') {
+    return {
+      'type': 'input_file',
+      'filename': GenkitConverter.filenameForMimeType(contentType),
+      'file_data': url,
+    };
   }
-  final json = part.toJson();
-  return _inputText(jsonEncode(json['data'] ?? json));
+  _logger.warning(
+    'Leaving out $contentType content that tool "$toolName" returned: the '
+    'responses transport does not accept it.',
+  );
+  return '[$contentType content omitted: not supported by the model]';
 }
 
-Map<String, dynamic> _inputText(String text) => {
-  'type': 'input_text',
-  'text': text,
-};
+/// A base64 `data:` URL with a non-empty payload; group 1 is its media type.
+final _base64DataUrl = RegExp(
+  r'^data:([^;,]+)(?:;[^,]*)?;base64,.',
+  dotAll: true,
+);
+
+/// [contentType] without its parameters, lowercased, or null when empty.
+String? _bareMediaType(String? contentType) {
+  final type = contentType?.split(';').first.trim().toLowerCase();
+  return type == null || type.isEmpty ? null : type;
+}
+
+/// The bytes of base64 [data], or null when it is not base64.
+///
+/// Whitespace is ignored and padding is optional, as in a browser's `atob`.
+List<int>? _decodeBase64(String data) {
+  var digits = data.replaceAll(RegExp(r'[\t\n\f\r ]'), '');
+  if (digits.length % 4 == 0) digits = digits.replaceFirst(RegExp(r'==?$'), '');
+  if (digits.length % 4 == 1 || !RegExp(r'^[A-Za-z0-9+/]*$').hasMatch(digits)) {
+    return null;
+  }
+  try {
+    return base64.decode(digits.padRight((digits.length + 3) ~/ 4 * 4, '='));
+  } on FormatException {
+    return null;
+  }
+}
