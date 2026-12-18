@@ -40,6 +40,29 @@ class _Recorder extends http.BaseClient {
   void close() => _inner.close();
 }
 
+/// A 64x64 blue square.
+const _bluePng =
+    'data:image/png;base64,'
+    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAA'
+    'gAsetfWiP4FgYrsGqeExAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ'
+    'EBAQEBAQEBAQEBA4LMf88OL0EKXAAAAAAElFTkSuQmCC';
+
+/// One page that reads `Invoice total: 4271`.
+const _invoicePdf =
+    'data:application/pdf;base64,'
+    'JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2'
+    'JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9i'
+    'agozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMz'
+    'AwIDEwMF0vQ29udGVudHMgNCAwIFIvUmVzb3VyY2VzPDwvRm9udDw8L0YxIDUgMCBS'
+    'Pj4+Pj4+ZW5kb2JqCjQgMCBvYmo8PC9MZW5ndGggNDk+PnN0cmVhbQpCVCAvRjEgMj'
+    'QgVGYgMjAgNDAgVGQgKEludm9pY2UgdG90YWw6IDQyNzEpIFRqIEVUCmVuZHN0cmVh'
+    'bWVuZG9iago1IDAgb2JqPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbn'
+    'QvSGVsdmV0aWNhPj5lbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAow'
+    'MDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTIgMDAwMDAgbiAKMDAwMDAwMDEwMS'
+    'AwMDAwMCBuIAowMDAwMDAwMjExIDAwMDAwIG4gCjAwMDAwMDAzMDUgMDAwMDAgbiAK'
+    'dHJhaWxlcjw8L1NpemUgNi9Sb290IDEgMCBSPj4Kc3RhcnR4cmVmCjM2NgolJUVPRg'
+    'o=';
+
 void main() {
   final apiKey = Platform.environment['OPENAI_API_KEY'];
   final skip = apiKey == null || apiKey.isEmpty
@@ -319,6 +342,90 @@ void main() {
           .cast<Map<String, dynamic>>()
           .map((i) => i['type']);
       expect(replayed, contains('web_search_call'));
+    });
+
+    for (final (kind, url, key, question, answer) in [
+      (
+        'an image',
+        _bluePng,
+        'image_url',
+        'What colour is the scan?',
+        contains('blue'),
+      ),
+      (
+        'a PDF',
+        _invoicePdf,
+        'file_data',
+        'What is the invoice total?',
+        contains('4271'),
+      ),
+    ]) {
+      test('the model reads $kind that a tool returned', () async {
+        ai.defineTool(
+          name: 'getScan',
+          description: 'Returns the scanned document.',
+          fn: (input, ctx) async => .response(
+            'Scan attached.',
+            parts: [MediaPart(media: Media(url: url))],
+          ),
+        );
+        final response = await ai.generate(
+          model: openAI.responsesModel('gpt-6-luna'),
+          prompt: 'Call getScan. $question Answer in a few words.',
+          toolNames: ['getScan'],
+          config: OpenAIResponsesOptions(reasoningEffort: 'low'),
+        );
+        expect(response.error, isNull);
+        expect(response.text.toLowerCase().replaceAll(',', ''), answer);
+        final input = (recorder.calls.last.body['input'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(
+          input.lastWhere((item) => item['type'] == 'function_call_output'),
+          containsPair(
+            'output',
+            'Scan attached.\n\n[1 media part(s) follow in the next message]',
+          ),
+        );
+        expect(input.last, containsPair('role', 'user'));
+        expect((input.last['content'] as List).last, containsPair(key, url));
+      });
+    }
+
+    test('the model reads an image a tool returned in a stored loop', () async {
+      ai.defineTool(
+        name: 'getScan',
+        description: 'Returns the scanned document.',
+        fn: (input, ctx) async => .response(
+          'Scan attached.',
+          parts: [MediaPart(media: Media(url: _bluePng))],
+        ),
+      );
+      final response = await ai.generate(
+        model: openAI.responsesModel('gpt-6-luna'),
+        prompt: 'Call getScan. What colour is the scan? Answer in a few words.',
+        toolNames: ['getScan'],
+        config: OpenAIResponsesOptions(store: true, reasoningEffort: 'low'),
+      );
+      expect(response.error, isNull);
+      expect(response.text.toLowerCase(), contains('blue'));
+      final [turn1, turn2] = recorder.calls;
+      expect(turn1.body.containsKey('previous_response_id'), isFalse);
+      final call = response.messages.firstWhere(
+        (m) => m.role == Role.model && m.content.any((p) => p.isToolRequest),
+      );
+      expect(
+        turn2.body['previous_response_id'],
+        (call.metadata!['openai'] as Map)['responseId'],
+      );
+      final input = (turn2.body['input'] as List).cast<Map<String, dynamic>>();
+      expect(input.map((i) => i['type'] ?? i['role']), [
+        'function_call_output',
+        'user',
+      ]);
+      expect(
+        (input.last['content'] as List).last,
+        containsPair('image_url', _bluePng),
+      );
     });
 
     test('previousResponseId threads a tool loop', () async {

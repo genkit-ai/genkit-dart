@@ -721,6 +721,16 @@ on both APIs. On Responses:
   Responses settings; a Chat Completions request ignores them with a warning.
   It refuses `previousResponseId`, `reasoningSummary` and a non-empty `tools`
   with `INVALID_ARGUMENT`.
+- **Images and files from a tool** (`.response(output, parts: [...])`) go to
+  the model in one user item after the tool outputs. The tool output stays
+  text: `output`, then text, data and resource URIs from the parts, then a
+  line that says how many media parts follow. Images and base64 PDFs are sent
+  as media. Base64 `text/*` data URLs are decoded into the output. The rest is
+  replaced by a note in the output, with a warning: audio, video, remote
+  files, base64 files other than images, PDFs and text (for example JSON, zip,
+  docx or `application/octet-stream`), `text/*` data URLs that are not base64,
+  and text that is not valid base64.
+  On Chat Completions, only `output` is sent.
 - System messages take text only. Any other part is refused with
   `INVALID_ARGUMENT`.
 - An output item that needs an action from your code (`computer_call`,

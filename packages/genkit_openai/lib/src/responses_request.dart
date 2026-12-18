@@ -260,10 +260,7 @@ List<Map<String, dynamic>> _inputItems(
     case Role.model:
       return itemsOfModelMessage(message, stateless: stateless);
     case Role.tool:
-      return [
-        for (final part in message.content)
-          if (part.toolResponse case final response?) _toolOutput(response),
-      ];
+      return _toolItems(message, visualDetailLevel);
   }
   throw GenkitException(
     'Unsupported role: ${message.role.value}',
@@ -341,27 +338,151 @@ Map<String, dynamic> _userContent(Part part, String? visualDetailLevel) {
   return {'type': 'input_file', 'file_url': media.url};
 }
 
-/// The `function_call_output` item for a tool's [response].
-Map<String, dynamic> _toolOutput(ToolResponse response) {
-  final ref = response.ref;
-  if (ref == null || ref.isEmpty) {
-    throw GenkitException(
-      'A tool response needs a ref to be sent to the Responses API.',
-      status: StatusCode.invalidArgument,
-    );
+/// The input items for the tool responses in a tool [message]: one
+/// `function_call_output` per response, then one user item with the media the
+/// tools returned.
+///
+/// Each output is a string, and says how many media parts follow.
+List<Map<String, dynamic>> _toolItems(
+  Message message,
+  String? visualDetailLevel,
+) {
+  final items = <Map<String, dynamic>>[];
+  final media = <Map<String, dynamic>>[];
+  for (final part in message.content) {
+    final response = part.toolResponse;
+    if (response == null) continue;
+    final ref = response.ref;
+    if (ref == null || ref.isEmpty) {
+      throw GenkitException(
+        'A tool response needs a ref to be sent to the Responses API.',
+        status: StatusCode.invalidArgument,
+      );
+    }
+    final output = response.output;
+    final text = [
+      // A tool that returned nothing has no output key; an explicit null does.
+      if (response.toJson().containsKey('output'))
+        output is String ? output : jsonEncode(output),
+    ];
+    final toolMedia = <Map<String, dynamic>>[];
+    for (final entry in response.content ?? const []) {
+      final part = Part.fromJson((entry as Map).cast<String, dynamic>());
+      switch (_toolContent(part, visualDetailLevel, toolName: response.name)) {
+        case final String note:
+          text.add(note);
+        case final Map<String, dynamic> content:
+          toolMedia.add(content);
+      }
+    }
+    if (toolMedia.isNotEmpty) {
+      media
+        ..add({
+          'type': 'input_text',
+          'text': 'Media returned by tool "${response.name}":',
+        })
+        ..addAll(toolMedia);
+      text.add(
+        '[${toolMedia.length} media part(s) follow in the next message]',
+      );
+    }
+    items.add({
+      'type': 'function_call_output',
+      'call_id': ref,
+      'output': text.join('\n\n'),
+    });
   }
-  if (response.content?.isNotEmpty ?? false) {
-    _logger.warning(
-      'Tool "${response.name}" returned multipart content, but a Responses '
-      'API tool output here carries text only. Dropping '
-      '${response.content!.length} content part(s); only the structured '
-      'output is sent.',
-    );
-  }
-  final output = response.output;
-  return {
-    'type': 'function_call_output',
-    'call_id': ref,
-    'output': output is String ? output : jsonEncode(output),
-  };
+  if (media.isNotEmpty) items.add({'role': 'user', 'content': media});
+  return items;
 }
+
+/// What to send for a [part] that the tool [toolName] returned: a [String]
+/// for the tool's output, or a content entry for the media item.
+///
+/// Only images and base64 PDFs are sent as media; base64 `text/*` is decoded
+/// into the output. Other media becomes a note, since the tool has already run
+/// and failing the request would lose its result.
+Object _toolContent(
+  Part part,
+  String? visualDetailLevel, {
+  required String toolName,
+}) {
+  if (part.text case final text?) return text;
+  if (part.resource case final resource?) return 'Resource: ${resource['uri']}';
+  final media = part.media;
+  if (media == null) {
+    final json = part.toJson();
+    return jsonEncode(json['data'] ?? json);
+  }
+  final url = media.url;
+  final dataType = switch (_base64DataUrl.firstMatch(url)) {
+    final match? => _bareMediaType(match[1]),
+    null => null,
+  };
+  final contentType = _bareMediaType(media.contentType) ?? dataType ?? '';
+  if (contentType.startsWith('text/') && dataType != null) {
+    if (_decodeBase64(url.substring(url.indexOf(',') + 1)) case final bytes?) {
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+  } else if (contentType.isEmpty || contentType.startsWith('image/')) {
+    return {
+      'type': 'input_image',
+      'image_url': url,
+      'detail': visualDetailLevel ?? 'auto',
+    };
+  } else if (dataType != null && contentType == 'application/pdf') {
+    return {
+      'type': 'input_file',
+      'filename': GenkitConverter.filenameForMimeType(contentType),
+      'file_data': url,
+    };
+  }
+  _logger.warning(
+    'Leaving out $contentType content that tool "$toolName" returned: the '
+    'responses transport does not accept it.',
+  );
+  return '[$contentType content omitted: not supported by the model]';
+}
+
+/// A base64 `data:` URL with a non-empty payload; group 1 is its media type.
+final _base64DataUrl = RegExp(
+  r'^data:([^;,]+)(?:;[^,]*)?;base64,.',
+  dotAll: true,
+);
+
+/// [contentType] without its parameters, lowercased, or null when empty.
+String? _bareMediaType(String? contentType) {
+  final type = contentType?.split(';').first.trim().toLowerCase();
+  return type == null || type.isEmpty ? null : type;
+}
+
+/// The bytes of base64 [data], or null when it is not base64.
+///
+/// Whitespace is ignored, padding is optional and unused bits in the last
+/// digit may be set, as in a browser's `atob`.
+List<int>? _decodeBase64(String data) {
+  var digits = data.replaceAll(RegExp(r'[\t\n\f\r ]'), '');
+  if (digits.length % 4 == 0) digits = digits.replaceFirst(RegExp(r'==?$'), '');
+  if (digits.length % 4 == 1 || !RegExp(r'^[A-Za-z0-9+/]*$').hasMatch(digits)) {
+    return null;
+  }
+  // Dart's decoder rejects set unused bits, so clear them.
+  final kept = switch (digits.length % 4) {
+    2 => 0x30,
+    3 => 0x3C,
+    _ => null,
+  };
+  if (kept != null) {
+    final last = _base64Digits.indexOf(digits[digits.length - 1]);
+    digits =
+        digits.substring(0, digits.length - 1) + _base64Digits[last & kept];
+  }
+  try {
+    return base64.decode(digits.padRight((digits.length + 3) ~/ 4 * 4, '='));
+  } on FormatException {
+    return null;
+  }
+}
+
+const _base64Digits =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
