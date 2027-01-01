@@ -376,6 +376,30 @@ void main() {
       expect(options.config!['topP'], equals(0.9));
     });
 
+    test('falls back to the model ref config', () async {
+      final ep = definePromptAction(
+        registry,
+        dpRegistry,
+        PromptConfig(
+          name: 'test',
+          model: modelRef('my-model', config: {'temperature': 0.1}),
+          prompt: 'Hello',
+        ),
+      );
+
+      final options = await ep.render({});
+      expect(options.config, equals({'temperature': 0.1}));
+
+      final perCall = await ep.render(
+        {},
+        model: modelRef('other-model', config: {'temperature': 0.2}),
+      );
+      expect(perCall.config, equals({'temperature': 0.2}));
+
+      final overridden = await ep.render({}, config: {'topK': 40});
+      expect(overridden.config, equals({'topK': 40}));
+    });
+
     test('resolves tool names from config', () async {
       final ep = definePromptAction(
         registry,

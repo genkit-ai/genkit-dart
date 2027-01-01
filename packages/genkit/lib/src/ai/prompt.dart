@@ -409,6 +409,9 @@ final class Prompt<Input, Output> {
           ...?configMap,
           ...?optsConfigMap,
         };
+        // Same rule as generate(): the model ref's config applies only when
+        // neither the prompt nor the call sets one.
+        final hasConfig = configMap != null || optsConfigMap != null;
 
         // Resolve tools
         final resolvedToolNames = <String>{
@@ -435,7 +438,9 @@ final class Prompt<Input, Output> {
         return GenerateActionOptions(
           model: resolvedModel?.name,
           messages: messages,
-          config: resolvedConfig.isNotEmpty ? resolvedConfig : null,
+          config: hasConfig
+              ? (resolvedConfig.isNotEmpty ? resolvedConfig : null)
+              : _configToMap(resolvedModel?.config),
           tools: resolvedToolNames.isNotEmpty ? resolvedToolNames : null,
           toolChoice: opts.toolChoice ?? _config.toolChoice,
           returnToolRequests:
